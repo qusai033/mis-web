@@ -1,773 +1,352 @@
-import './styles.css';
+import "./styles.css";
+import { createDemoStore } from "./demo.js";
+import { mountAssistant } from "./components/assistant.js";
+import { temperatureChart } from "./components/chart.js";
 
-const main = document.querySelector('#main-content');
-const menuButton = document.querySelector('#menu-button');
-const navigation = document.querySelector('#main-navigation');
-
-const devices = {
-  'node-01': {
-    deviceId: 'node-01',
-    gatewayId: 'gw-mock',
-    temperatureC: 23.8,
-    humidityPct: 41.2,
-    mode: 'auto',
-    output: 'off',
-    tempThresholdC: 26,
-    humidityThresholdPct: 60,
-    updatedAt: Date.now(),
-  },
-
-  'node-02': {
-    deviceId: 'node-02',
-    gatewayId: 'gw-mock',
-    temperatureC: 27.2,
-    humidityPct: 54.5,
-    mode: 'auto',
-    output: 'on',
-    tempThresholdC: 26,
-    humidityThresholdPct: 60,
-    updatedAt: Date.now(),
-  },
-};
-
-let sensorTimer = null;
-
-menuButton.addEventListener('click', () => {
-  const isOpen = navigation.classList.toggle('open');
-
-  menuButton.setAttribute(
-    'aria-expanded',
-    String(isOpen),
+const store = createDemoStore();
+const assistant = mountAssistant(store);
+const main = document.querySelector("#main-content");
+const navigation = document.querySelector("#main-navigation");
+const menu = document.querySelector("#menu-button");
+const dialog = document.querySelector("#settings-dialog");
+let route = "/";
+let toastTimer;
+const escapeHtml = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
   );
-});
-
-window.addEventListener('hashchange', renderRoute);
-
-window.addEventListener('DOMContentLoaded', renderRoute);
-
-function currentRoute() {
-  const hash = window.location.hash.replace('#', '');
-
-  return hash || '/';
-}
-
-function setActiveNavigation(route) {
-  document.querySelectorAll('[data-route]').forEach((link) => {
-    link.classList.toggle(
-      'active',
-      link.dataset.route === route,
-    );
+const clock = (timestamp) =>
+  new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
   });
 
-  navigation.classList.remove('open');
-  menuButton.setAttribute('aria-expanded', 'false');
-}
-
-function stopSensorUpdates() {
-  if (sensorTimer !== null) {
-    window.clearInterval(sensorTimer);
-    sensorTimer = null;
+menu.addEventListener("click", () => {
+  const open = navigation.classList.toggle("open");
+  menu.setAttribute("aria-expanded", String(open));
+});
+navigation.addEventListener("click", (event) => {
+  // Close even when a user selects the route they are already viewing.
+  if (!event.target.closest("a")) return;
+  navigation.classList.remove("open");
+  menu.setAttribute("aria-expanded", "false");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && navigation.classList.contains("open")) {
+    navigation.classList.remove("open");
+    menu.setAttribute("aria-expanded", "false");
+    menu.focus();
   }
-}
-
-function renderRoute() {
-  stopSensorUpdates();
-
-  const route = currentRoute();
-
-  setActiveNavigation(route);
-
-  switch (route) {
-    case '/':
-      renderHome();
-      break;
-
-    case '/dashboard':
-      renderDashboard();
-      break;
-
-    case '/assistant':
-      renderAssistant();
-      break;
-
-    case '/admin':
-      renderAdmin();
-      break;
-
-    case '/references':
-      renderReferences();
-      break;
-
-    case '/login':
-      renderLogin();
-      break;
-
-    default:
-      renderNotFound();
-  }
-
+});
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
   main.focus();
+});
+window.addEventListener("hashchange", () => renderRoute(true));
+
+function toast(message) {
+  const target = document.querySelector("#toast");
+  clearTimeout(toastTimer);
+  target.textContent = message;
+  target.hidden = false;
+  toastTimer = setTimeout(() => {
+    target.hidden = true;
+  }, 4500);
+}
+
+function renderRoute(focus = false) {
+  if (dialog.open) dialog.close();
+  route = location.hash.slice(1) || "/";
+  navigation.classList.remove("open");
+  menu.setAttribute("aria-expanded", "false");
+  document.querySelectorAll("[data-route]").forEach((link) => {
+    if (link.dataset.route === route) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  const pages = {
+    "/": renderHome,
+    "/dashboard": renderDashboard,
+    "/admin": renderSystem,
+    "/references": renderResources,
+    "/login": renderLogin,
+    "/assistant": renderAssistantPage,
+  };
+  (pages[route] ?? renderNotFound)();
+  const titles = {
+    "/": "Overview",
+    "/dashboard": "Dashboard",
+    "/admin": "System",
+    "/references": "Resources",
+    "/login": "Log in",
+    "/assistant": "Assistant",
+  };
+  document.title = `${titles[route] ?? "Page not found"} · Make It Smart`;
+  main
+    .querySelectorAll("[data-open-assistant]")
+    .forEach((button) => button.addEventListener("click", assistant.open));
+  if (focus) {
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
 }
 
 function renderHome() {
   main.innerHTML = `
-    <section class="hero">
-      <div class="hero-content">
-        <h1>Make It Smart</h1>
-
-        <p>
-          A secure IoT system for sensing temperature and humidity,
-          controlling individual outputs, recovering offline readings,
-          and displaying device status through a responsive website.
-        </p>
+    <section class="hero"><div class="hero-grid container">
+      <div class="hero-copy"><p class="eyebrow"><span></span> SENSE. CONNECT. CONTROL.</p>
+        <h1>Small sensors.<br>Big <span class="gradient-text">possibilities.</span></h1>
+        <p class="hero-description">Bring the physical world into focus. Explore two sensor nodes, intelligent controls, and a clearer view of your connected environment.</p>
+        <div class="hero-actions"><a class="button button-primary" href="#/dashboard">Explore the dashboard <span aria-hidden="true">↗</span></a><button class="button button-ghost" data-open-assistant>Meet your assistant <span aria-hidden="true">✦</span></button></div>
+        <div class="hero-footnote"><span class="status-dot"></span> Try it now with simulated device data</div>
+      </div>
+      <div class="system-scene" aria-label="Illustration: two BLE sensor nodes connect to an ESP32-S3 gateway and an AWS cloud destination. Connection is simulated.">
+        <div class="scene-grid" aria-hidden="true"></div><div class="scene-orbit orbit-one" aria-hidden="true"></div><div class="scene-orbit orbit-two" aria-hidden="true"></div>
+        <div class="scene-heading"><span>YOUR CONNECTED WORLD</span><span class="scene-tag">DEMO</span></div>
+        <div class="scene-cloud"><span aria-hidden="true">☁</span><div>AWS Cloud<small>Planned connection</small></div></div>
+        <div class="scene-link cloud-link" aria-hidden="true"></div>
+        <div class="scene-gateway"><span class="chip-icon" aria-hidden="true">▦</span><strong>ESP32-S3</strong><small>THE CONNECTION POINT</small><span class="gateway-pips" aria-hidden="true">● ● ●</span></div>
+        <div class="scene-link node-link-one" aria-hidden="true"></div><div class="scene-link node-link-two" aria-hidden="true"></div>
+        <div class="scene-node scene-node-one"><div><span class="status-dot"></span> NODE 01 <span>BLE</span></div><strong><span data-hero-temp="node-01">23.8</span><small>°C</small></strong><p>Temperature sensor</p><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="scene-node scene-node-two"><div><span class="status-dot"></span> NODE 02 <span>BLE</span></div><strong><span data-hero-temp="node-02">27.2</span><small>°C</small></strong><p>Temperature sensor</p><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <span class="scene-caption">BLE → Wi-Fi → MQTT over TLS</span>
+      </div>
+    </div></section>
+    <div class="project-strip"><div class="container strip-content"><span><b>02</b> sensor nodes</span><span><b>01</b> gateway</span><span><b>05 s</b> demo sampling</span><span><b>100%</b> plain HTML, CSS & JS</span></div></div>
+    <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">FROM SIGNAL TO ACTION</p><h2>A little hardware.<br>A whole lot of connection.</h2></div><p>Follow a reading from the sensor to the screen. Each part has a purpose; every node stays individually addressable.</p></div>
+      <div class="feature-grid">
+        <article class="feature-card"><span class="feature-number">01 / SENSE</span><div class="feature-graphic sensor-graphic" aria-hidden="true">◉<span></span><span></span></div><h3>Know your environment.</h3><p>Two Nano 33 BLE nodes measure temperature and humidity, with independent output states.</p><a href="#/dashboard">Explore the readings <span aria-hidden="true">↗</span></a></article>
+        <article class="feature-card"><span class="feature-number">02 / CONNECT</span><div class="feature-graphic connect-graphic" aria-hidden="true"><i></i><i></i><i></i><b>↗</b></div><h3>Keep the story connected.</h3><p>The planned gateway bridges BLE and Wi-Fi, with offline buffering to preserve original timestamps.</p><a href="#/admin">See the system <span aria-hidden="true">↗</span></a></article>
+        <article class="feature-card"><span class="feature-number">03 / CONTROL</span><div class="feature-graphic control-graphic" aria-hidden="true"><span></span><span></span></div><h3>Make the right adjustment.</h3><p>Explore automatic thresholds and manual controls for each node in the interactive simulator.</p><a href="#/dashboard">Try the controls <span aria-hidden="true">↗</span></a></article>
       </div>
     </section>
-
-    <div class="container">
-      <section class="grid" aria-label="Project features">
-        <article class="card">
-          <h2>Sense</h2>
-
-          <p>
-            Two Arduino Nano 33 BLE nodes collect temperature and
-            humidity readings.
-          </p>
-        </article>
-
-        <article class="card">
-          <h2>Connect</h2>
-
-          <p>
-            An ESP32-S3 gateway receives BLE data and sends it to
-            AWS IoT Core using MQTT over TLS.
-          </p>
-        </article>
-
-        <article class="card">
-          <h2>Control</h2>
-
-          <p>
-            Each node supports automatic behavior and isolated
-            manual output commands.
-          </p>
-        </article>
-      </section>
-
-      <section class="card" style="margin-top: 1.25rem">
-        <h2>System Architecture</h2>
-
-        <div class="architecture-flow">
-          <span class="architecture-item">Nano node-01</span>
-          <span class="architecture-item">Nano node-02</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">BLE</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">ESP32-S3</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">MQTT/TLS</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">AWS IoT Core</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">DynamoDB</span>
-          <span class="architecture-arrow">→</span>
-          <span class="architecture-item">HTTPS Web App</span>
-        </div>
-      </section>
-
-      <section style="margin-top: 2rem">
-        <h2>Team Contributions</h2>
-
-        <div class="grid">
-          <article class="card">
-            <h3>Cloud and Web</h3>
-
-            <p>
-              AWS IoT Core, DynamoDB, Lambda, API Gateway,
-              Cognito, frontend, and integration testing.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>ESP32-S3 Gateway</h3>
-
-            <p>
-              BLE central, Wi-Fi, MQTT over TLS, command routing,
-              and offline data buffering.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>Sensor Nodes</h3>
-
-            <p>
-              Sensor reading, BLE communication, automatic control,
-              and LED output behavior.
-            </p>
-          </article>
-        </div>
-      </section>
-    </div>
-  `;
+    <section class="container"><div class="assistant-promo"><div><p class="eyebrow">A LITTLE HELP, ALWAYS CLOSE</p><h2>Your devices.<br>In plain language.</h2><p>Ask about either node, compare their readings, or check an output. Your read-only guide is one click away on every page.</p><button class="button button-light" data-open-assistant>Ask Smart Assistant <span aria-hidden="true">✦</span></button></div><div class="sample-conversation"><p class="sample-question">What’s happening with both nodes?</p><p class="sample-answer"><span aria-hidden="true">✦</span> Let’s look at their temperature, humidity, operating mode, and output.</p><small>Demo conversation · Live LLM integration is a future step</small></div></div></section>
+    <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">BUILT TOGETHER</p><h2>The people behind the signals.</h2></div><p>A University of Arizona student project connecting embedded systems, cloud services, and the web.</p></div>
+      <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Gateway engineering</h3><b>Team member name to be added</b><p>ESP32-S3, BLE routing, Wi-Fi, MQTT, and offline buffering.</p></article><article><span>03</span><h3>Sensor engineering</h3><b>Team member name to be added</b><p>Nano 33 BLE nodes, sensing, automatic control, and outputs.</p></article></div>
+    </section>`;
+  updateReadings();
 }
 
+function pageHeader(kicker, title, description, actions = "") {
+  return `<header class="page-header"><div><p class="eyebrow dark-eyebrow">${kicker}</p><h1>${title}</h1><p>${description}</p></div><div class="page-actions">${actions}</div></header>`;
+}
 function renderDashboard() {
-  main.innerHTML = `
-    <div class="container">
-      <div class="dashboard-header">
-        <div>
-          <h1 class="page-heading">Device Dashboard</h1>
+  const { nodes } = store.snapshot();
+  main.innerHTML = `<div class="container dashboard-container">${pageHeader("YOUR SENSOR WORKSPACE", "A clearer view of every node.", "Explore the simulator. Changes affect this browser session only.", '<button class="button button-subtle" id="pause-demo">Pause simulation</button><button class="button button-primary" id="refresh-devices">Refresh readings ↻</button>')}
+    <div class="summary-grid"><div><span class="status-dot"></span><strong>2 nodes</strong><small>Simulated devices</small></div><div><span class="summary-symbol">◷</span><strong id="simulation-status">Every 5 seconds</strong><small>Demo sampling</small></div><div><span class="summary-symbol">▦</span><strong>gw-mock</strong><small>Simulated gateway</small></div><div><span class="summary-symbol">↗</span><strong>us-east-2</strong><small>Target AWS region</small></div></div>
+    <div class="dashboard-section-heading"><h2>Device overview <span>02</span></h2><span class="meta">Current session · °C / % RH</span></div>
+    <section class="device-grid" aria-label="Simulated devices">${nodes.map(deviceCard).join("")}</section>
+    <div class="dashboard-bottom"><section class="card activity-card"><div class="dashboard-section-heading"><h2>Session activity</h2><span class="pill">LOCAL DEMO</span></div><ul id="activity-list"></ul></section><section class="insight-card"><span class="insight-icon" aria-hidden="true">✦</span><h2>Curious about a reading?</h2><p>Your assistant can summarize either node or both. It reads the same simulated values you see here.</p><button class="button button-subtle" data-open-assistant>Ask about your nodes ↗</button></section></div>
+    <p class="workspace-note">This demo does not validate real hardware, AWS connectivity, authentication, or offline recovery.</p></div>`;
+  main
+    .querySelector("#pause-demo")
+    .addEventListener("click", () => store.setPaused(!store.snapshot().paused));
+  main.querySelector("#refresh-devices").addEventListener("click", () => {
+    store.tick();
+    toast("Simulated readings refreshed.");
+  });
+  main.querySelectorAll("[data-command]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const node = store
+        .snapshot()
+        .nodes.find((item) => item.deviceId === button.dataset.device);
+      const action = button.dataset.command;
+      const changes =
+        action === "toggle"
+          ? { output: node.output === "on" ? "off" : "on" }
+          : { mode: action };
+      try {
+        await store.command(node.deviceId, changes);
+        toast(`${node.deviceId}: simulated command acknowledged.`);
+      } catch (error) {
+        toast(error.message);
+      }
+    }),
+  );
+  main
+    .querySelectorAll("[data-settings]")
+    .forEach((button) =>
+      button.addEventListener("click", () =>
+        openSettings(button.dataset.settings),
+      ),
+    );
+  updateReadings();
+}
 
-          <p class="page-description">
-            Latest reported readings and states for each registered node.
-          </p>
-        </div>
+function deviceCard(node) {
+  return `<article class="device-card" data-node="${node.deviceId}"><header><div class="device-title"><span class="device-icon" aria-hidden="true">◉</span><div><h2>${node.name}</h2><p>${node.deviceId} <span>· Nano 33 BLE</span></p></div></div><button class="icon-button settings-button" data-settings="${node.deviceId}" aria-label="Settings for ${node.deviceId}">⚙</button></header>
+    <div class="device-status"><span class="pill"><span class="status-dot"></span>SIMULATED</span><span class="node-output"></span></div>
+    <div class="metrics"><div><span class="metric-label">Temperature</span><strong><span class="temperature"></span><small>°C</small></strong><span class="metric-caption">Ambient temperature</span></div><div><span class="metric-label">Humidity</span><strong><span class="humidity"></span><small>%</small></strong><span class="metric-caption">Relative humidity</span></div></div>
+    <div class="chart-title"><span>TEMPERATURE TREND</span><span>Last 30 samples</span></div><div class="chart-container"></div>
+    <div class="node-control"><div><strong>Operating mode</strong><p>Automatic follows your thresholds</p></div><div class="segmented-control" role="group" aria-label="Mode for ${node.deviceId}"><button data-command="auto" data-device="${node.deviceId}">Auto</button><button data-command="manual" data-device="${node.deviceId}">Manual</button></div></div>
+    <div class="node-control"><div><strong>Output control</strong><p class="output-help">Available in manual mode</p></div><button class="output-toggle" data-command="toggle" data-device="${node.deviceId}" aria-label="Toggle output for ${node.deviceId}" role="switch" aria-checked="false"><span></span></button></div>
+    <div class="threshold-summary"></div><p class="command-status" role="status" aria-live="polite"></p><footer class="node-footer"><span>Session sample</span><time class="sample-time"></time></footer></article>`;
+}
 
-        <button
-          id="refresh-devices"
-          class="button"
-          type="button"
-        >
-          Refresh
-        </button>
-      </div>
-
-      <div
-        id="dashboard-message"
-        role="status"
-        aria-live="polite"
-      ></div>
-
-      <section
-        id="device-grid"
-        class="grid"
-        aria-label="Registered devices"
-      ></section>
-    </div>
-  `;
-
-  document
-    .querySelector('#refresh-devices')
-    .addEventListener('click', () => {
-      updateSensorValues();
-      renderDeviceCards();
-      showDashboardMessage('Device readings refreshed.');
+function updateReadings() {
+  const { nodes, paused, activity } = store.snapshot();
+  for (const node of nodes) {
+    const hero = main.querySelector(`[data-hero-temp="${node.deviceId}"]`);
+    if (hero) hero.textContent = node.temperatureC.toFixed(1);
+    const card = main.querySelector(`[data-node="${node.deviceId}"]`);
+    if (!card) continue;
+    card.querySelector(".temperature").textContent =
+      node.temperatureC.toFixed(1);
+    card.querySelector(".humidity").textContent = node.humidityPct.toFixed(1);
+    card.querySelector(".node-output").textContent =
+      `Output ${node.output.toUpperCase()}`;
+    card
+      .querySelector(".node-output")
+      .classList.toggle("is-on", node.output === "on");
+    card.querySelector(".chart-container").innerHTML = temperatureChart(
+      node.history,
+    );
+    card.querySelector(".threshold-summary").textContent =
+      `Auto threshold: ≥ ${node.tempThresholdC}°C or ≥ ${node.humidityThresholdPct}% RH`;
+    const time = card.querySelector(".sample-time");
+    time.textContent = clock(node.updatedAt);
+    time.dateTime = new Date(node.updatedAt).toISOString();
+    const status = card.querySelector(".command-status");
+    const statusText = node.pending
+      ? "Waiting for simulated acknowledgment…"
+      : "Simulated state acknowledged";
+    if (status.textContent !== statusText) status.textContent = statusText;
+    card.querySelector("[data-settings]").disabled = node.pending;
+    card.querySelectorAll("[data-command]").forEach((button) => {
+      const action = button.dataset.command;
+      button.disabled =
+        node.pending || (action === "toggle" && node.mode !== "manual");
+      if (action === "toggle")
+        button.setAttribute("aria-checked", String(node.output === "on"));
+      else button.setAttribute("aria-pressed", String(node.mode === action));
     });
-
-  renderDeviceCards();
-
-  sensorTimer = window.setInterval(() => {
-    updateSensorValues();
-    renderDeviceCards();
-  }, 5000);
+    card.querySelector(".output-help").textContent =
+      node.mode === "manual"
+        ? "Change this node only"
+        : "Switch to manual to control";
+  }
+  const pause = main.querySelector("#pause-demo");
+  if (pause) {
+    pause.textContent = paused ? "Resume simulation" : "Pause simulation";
+    pause.setAttribute("aria-pressed", String(paused));
+  }
+  const refresh = main.querySelector("#refresh-devices");
+  if (refresh) refresh.disabled = paused;
+  const status = main.querySelector("#simulation-status");
+  if (status) status.textContent = paused ? "Paused" : "Every 5 seconds";
+  const list = main.querySelector("#activity-list");
+  if (list)
+    list.innerHTML = activity
+      .map(
+        (item) =>
+          `<li><span class="activity-dot"></span><p>${escapeHtml(item.message)}</p><time>${clock(item.ts)}</time></li>`,
+      )
+      .join("");
 }
 
-function renderDeviceCards() {
-  const grid = document.querySelector('#device-grid');
-
-  if (!grid) {
-    return;
-  }
-
-  grid.innerHTML = Object.values(devices)
-    .map(deviceCardHtml)
-    .join('');
-
-  grid.querySelectorAll('[data-action]').forEach((button) => {
-    button.addEventListener('click', handleDeviceAction);
+function openSettings(id) {
+  const node = store.snapshot().nodes.find((item) => item.deviceId === id);
+  dialog.innerHTML = `<form id="settings-form"><header><div><p class="eyebrow dark-eyebrow">${id}</p><h2 id="settings-title">Automatic control settings</h2></div><button type="button" class="icon-button" id="close-settings" aria-label="Close settings">×</button></header><p>In automatic mode, the output turns on when either threshold is reached.</p>
+    <label for="temperature-threshold">Temperature threshold (°C)</label><input id="temperature-threshold" type="number" min="10" max="40" step="0.1" value="${node.tempThresholdC}" required><small>10–40°C</small>
+    <label for="humidity-threshold">Humidity threshold (% RH)</label><input id="humidity-threshold" type="number" min="10" max="95" step="0.1" value="${node.humidityThresholdPct}" required><small>10–95% RH</small>
+    <p id="settings-error" role="status"></p><footer><button type="button" class="button button-subtle" id="cancel-settings">Cancel</button><button type="submit" class="button button-primary">Save demo settings</button></footer></form>`;
+  dialog
+    .querySelector("#close-settings")
+    .addEventListener("click", () => dialog.close());
+  dialog
+    .querySelector("#cancel-settings")
+    .addEventListener("click", () => dialog.close());
+  dialog.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submittedForm = event.currentTarget;
+    const submit = event.submitter;
+    submit.disabled = true;
+    try {
+      await store.command(id, {
+        tempThresholdC: Number(
+          dialog.querySelector("#temperature-threshold").value,
+        ),
+        humidityThresholdPct: Number(
+          dialog.querySelector("#humidity-threshold").value,
+        ),
+      });
+      if (submittedForm.isConnected) dialog.close();
+      toast(`${id}: demo thresholds updated.`);
+    } catch (error) {
+      if (submittedForm.isConnected) {
+        submittedForm.querySelector("#settings-error").textContent = error.message;
+      }
+    } finally {
+      submit.disabled = false;
+    }
   });
+  dialog.showModal();
 }
 
-function deviceCardHtml(device) {
-  return `
-    <article class="card">
-      <div class="dashboard-header">
-        <div>
-          <h2>${device.deviceId}</h2>
-          <span class="meta">${device.gatewayId}</span>
-        </div>
-
-        <span class="badge badge-${device.output}">
-          Output ${device.output}
-        </span>
-      </div>
-
-      <div class="metrics">
-        <div class="metric">
-          <span class="metric-label">Temperature</span>
-
-          <span class="metric-value">
-            ${device.temperatureC.toFixed(1)}°C
-          </span>
-        </div>
-
-        <div class="metric">
-          <span class="metric-label">Humidity</span>
-
-          <span class="metric-value">
-            ${device.humidityPct.toFixed(1)}%
-          </span>
-        </div>
-      </div>
-
-      <div class="status-row">
-        <span class="badge badge-${device.mode}">
-          ${device.mode} mode
-        </span>
-
-        <span class="meta">
-          Updated ${new Date(device.updatedAt).toLocaleTimeString()}
-        </span>
-      </div>
-
-      <p class="meta">
-        Thresholds:
-        ${device.tempThresholdC}°C /
-        ${device.humidityThresholdPct}%
-      </p>
-
-      <div class="button-row">
-        <button
-          class="button"
-          type="button"
-          data-device="${device.deviceId}"
-          data-action="auto"
-          ${device.mode === 'auto' ? 'disabled' : ''}
-        >
-          Automatic
-        </button>
-
-        <button
-          class="button"
-          type="button"
-          data-device="${device.deviceId}"
-          data-action="manual"
-          ${device.mode === 'manual' ? 'disabled' : ''}
-        >
-          Manual
-        </button>
-
-        <button
-          class="button button-primary"
-          type="button"
-          data-device="${device.deviceId}"
-          data-action="toggle"
-        >
-          Turn ${device.output === 'on' ? 'Off' : 'On'}
-        </button>
-      </div>
-    </article>
-  `;
+function renderSystem() {
+  main.innerHTML = `<div class="container section-space">${pageHeader("HOW IT FITS TOGETHER", "One system. Independent nodes.", "Architecture and integration status for the Make It Smart project.")}
+    <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP32-S3<br>Command routing · Buffering</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
+    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings and controls</td><td><span class="pill">BROWSER SIMULATION</span></td></tr><tr><td>Accounts and device ownership</td><td>Cognito integration pending</td></tr><tr><td>AWS telemetry and commands</td><td>API integration pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
+    <section class="notice"><h3>Administration is not connected yet.</h3><p>Device registration, ownership, administrator roles, and recovery logs must be enforced and retrieved by the authenticated backend. This demo does not claim devices or display invented recovery results.</p></section></div>`;
 }
-
-function handleDeviceAction(event) {
-  const deviceId = event.currentTarget.dataset.device;
-  const action = event.currentTarget.dataset.action;
-  const device = devices[deviceId];
-
-  if (!device) {
-    showDashboardMessage(
-      'The selected device was not found.',
-      'error',
-    );
-
-    return;
-  }
-
-  if (action === 'auto') {
-    device.mode = 'auto';
-    applyAutomaticControl(device);
-  }
-
-  if (action === 'manual') {
-    device.mode = 'manual';
-  }
-
-  if (action === 'toggle') {
-    device.mode = 'manual';
-    device.output = device.output === 'on' ? 'off' : 'on';
-  }
-
-  device.updatedAt = Date.now();
-
-  renderDeviceCards();
-
-  showDashboardMessage(
-    `${deviceId} reported mode ${device.mode} and output ${device.output}.`,
-    'success',
-  );
-}
-
-function updateSensorValues() {
-  Object.values(devices).forEach((device) => {
-    device.temperatureC = limit(
-      device.temperatureC + randomChange(0.3),
-      10,
-      40,
-    );
-
-    device.humidityPct = limit(
-      device.humidityPct + randomChange(0.8),
-      10,
-      95,
-    );
-
-    applyAutomaticControl(device);
-    device.updatedAt = Date.now();
-  });
-}
-
-function applyAutomaticControl(device) {
-  if (device.mode !== 'auto') {
-    return;
-  }
-
-  const thresholdReached =
-    device.temperatureC >= device.tempThresholdC ||
-    device.humidityPct >= device.humidityThresholdPct;
-
-  device.output = thresholdReached ? 'on' : 'off';
-}
-
-function randomChange(maximum) {
-  return (Math.random() * maximum * 2) - maximum;
-}
-
-function limit(value, minimum, maximum) {
-  return Math.min(maximum, Math.max(minimum, value));
-}
-
-function showDashboardMessage(message, type = 'info') {
-  const target = document.querySelector('#dashboard-message');
-
-  if (!target) {
-    return;
-  }
-
-  target.className = `alert alert-${type}`;
-  target.textContent = message;
-}
-
-function renderAssistant() {
-  main.innerHTML = `
-    <div class="container">
-      <h1 class="page-heading">Device Assistant</h1>
-
-      <p class="page-description">
-        This interface is read-only. Device changes must be made
-        from the authenticated Dashboard controls.
-      </p>
-
-      <section
-        id="chat-window"
-        class="card chat-window"
-        aria-label="Assistant conversation"
-        aria-live="polite"
-      >
-        <div class="chat-message chat-assistant">
-          Ask about node-01 or node-02. For example:
-          “What is the temperature on node-01?”
-        </div>
-      </section>
-
-      <form id="assistant-form" class="chat-form">
-        <div class="form-group">
-          <label for="assistant-question">
-            Question
-          </label>
-
-          <input
-            id="assistant-question"
-            class="form-control"
-            type="text"
-            maxlength="500"
-            placeholder="Ask about node-01 or node-02"
-            required
-          >
-        </div>
-
-        <button class="button button-primary" type="submit">
-          Ask
-        </button>
-      </form>
-    </div>
-  `;
-
-  document
-    .querySelector('#assistant-form')
-    .addEventListener('submit', handleAssistantQuestion);
-}
-
-function handleAssistantQuestion(event) {
-  event.preventDefault();
-
-  const input = document.querySelector('#assistant-question');
-  const question = input.value.trim();
-
-  if (!question) {
-    return;
-  }
-
-  addChatMessage(question, 'user');
-  input.value = '';
-
-  const answer = answerDeviceQuestion(question);
-
-  window.setTimeout(() => {
-    addChatMessage(answer, 'assistant');
-  }, 400);
-}
-
-function answerDeviceQuestion(question) {
-  const normalized = question.toLowerCase();
-
-  const selectedDevice = Object.values(devices).find((device) =>
-    normalized.includes(device.deviceId),
-  );
-
-  if (!selectedDevice) {
-    return 'Please identify node-01 or node-02 in your question.';
-  }
-
-  const supportedQuestion =
-    normalized.includes('temperature') ||
-    normalized.includes('humidity') ||
-    normalized.includes('mode') ||
-    normalized.includes('output') ||
-    normalized.includes('state') ||
-    normalized.includes('status') ||
-    normalized.includes('led');
-
-  if (!supportedQuestion) {
-    return `The available readings for ${selectedDevice.deviceId} do not support an answer to that question.`;
-  }
-
-  return `${selectedDevice.deviceId} reports ${selectedDevice.temperatureC.toFixed(1)}°C and ${selectedDevice.humidityPct.toFixed(1)}% humidity. It is in ${selectedDevice.mode} mode, and its output is ${selectedDevice.output}.`;
-}
-
-function addChatMessage(message, role) {
-  const chatWindow = document.querySelector('#chat-window');
-  const messageElement = document.createElement('div');
-
-  messageElement.className =
-    `chat-message chat-${role}`;
-
-  messageElement.textContent = message;
-
-  chatWindow.append(messageElement);
-  chatWindow.scrollTop = chatWindow.scrollHeight;
-}
-
-function renderAdmin() {
-  main.innerHTML = `
-    <div class="container">
-      <h1 class="page-heading">Administration</h1>
-
-      <p class="page-description">
-        Device registration and offline recovery information.
-      </p>
-
-      <section class="card">
-        <h2>Device Registry</h2>
-
-        <div class="table-container">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Device</th>
-                <th>Gateway</th>
-                <th>Status</th>
-                <th>Owner</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              <tr>
-                <td>node-01</td>
-                <td>gw-mock</td>
-                <td>Claimed</td>
-                <td>Current user</td>
-              </tr>
-
-              <tr>
-                <td>node-02</td>
-                <td>gw-mock</td>
-                <td>Claimed</td>
-                <td>Current user</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top: 1.25rem">
-        <h2>Offline Recovery Logs</h2>
-
-        <div class="table-container">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Gateway</th>
-                <th>Batch</th>
-                <th>Accepted</th>
-                <th>Dropped</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              <tr>
-                <td>gw-mock</td>
-                <td>Example</td>
-                <td>24</td>
-                <td>0</td>
-                <td>Completed</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  `;
-}
-
-function renderReferences() {
-  main.innerHTML = `
-    <div class="container">
-      <h1 class="page-heading">References</h1>
-
-      <p class="page-description">
-        APIs, libraries, services, and external resources used by
-        this project.
-      </p>
-
-      <section class="card">
-        <h2>Project Resources</h2>
-
-        <ul>
-          <li>
-            <a href="https://developer.mozilla.org/" target="_blank" rel="noreferrer">
-              MDN Web Docs
-            </a>
-          </li>
-
-          <li>
-            <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-              Vite
-            </a>
-          </li>
-
-          <li>
-            <a href="https://docs.aws.amazon.com/iot/" target="_blank" rel="noreferrer">
-              AWS IoT Core
-            </a>
-          </li>
-
-          <li>
-            <a href="https://docs.aws.amazon.com/dynamodb/" target="_blank" rel="noreferrer">
-              Amazon DynamoDB
-            </a>
-          </li>
-
-          <li>
-            <a href="https://docs.aws.amazon.com/cognito/" target="_blank" rel="noreferrer">
-              Amazon Cognito
-            </a>
-          </li>
-
-          <li>
-            <a href="https://docs.aws.amazon.com/lambda/" target="_blank" rel="noreferrer">
-              AWS Lambda
-            </a>
-          </li>
-        </ul>
-      </section>
-
-      <section class="card" style="margin-top: 1.25rem">
-        <h2>AI Tool Usage</h2>
-
-        <p>
-          AI tools assisted with architecture planning, starter code,
-          troubleshooting, and documentation. Team members reviewed,
-          tested, and modified generated material before using it.
-        </p>
-      </section>
-    </div>
-  `;
-}
-
 function renderLogin() {
-  main.innerHTML = `
-    <div class="container">
-      <section class="card form-card">
-        <h1>Log in</h1>
-
-        <div class="alert alert-info">
-          The next step will connect this plain HTML form to the
-          existing Amazon Cognito user pool.
-        </div>
-
-        <form id="login-form">
-          <div class="form-group">
-            <label for="email">Email address</label>
-
-            <input
-              id="email"
-              class="form-control"
-              type="email"
-              autocomplete="username"
-              required
-            >
-          </div>
-
-          <div class="form-group" style="margin-top: 1rem">
-            <label for="password">Password</label>
-
-            <input
-              id="password"
-              class="form-control"
-              type="password"
-              autocomplete="current-password"
-              required
-            >
-          </div>
-
-          <button
-            class="button button-primary"
-            type="submit"
-            style="margin-top: 1rem"
-          >
-            Log in
-          </button>
-        </form>
-      </section>
-    </div>
-  `;
-
-  document
-    .querySelector('#login-form')
-    .addEventListener('submit', (event) => {
-      event.preventDefault();
-
-      window.alert(
-        'Cognito will be connected in the next step.',
-      );
-    });
+  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Your account will keep your devices and controls together. Explore the interface while the account connection is being prepared.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card"><span class="pill">INTEGRATION PENDING</span><h2>Account access</h2><p>Amazon Cognito sign-in and registration are not connected in this version.</p><div class="notice"><p>The demo works without an account. It uses simulated devices and cannot send commands to hardware.</p></div><a class="button button-primary" href="#/dashboard">Explore the demo dashboard ↗</a><p class="meta">No email or password is collected here.</p></section></div>`;
 }
-
+function renderResources() {
+  const resources = [
+    [
+      "Web platform",
+      "MDN Web Docs",
+      "https://developer.mozilla.org/",
+      "HTML, CSS, JavaScript, accessibility, and browser APIs.",
+    ],
+    [
+      "Build tools",
+      "Vite",
+      "https://vite.dev/",
+      "Local development and production bundling.",
+    ],
+    [
+      "Design inspiration",
+      "React Bits",
+      "https://reactbits.dev/",
+      "Visual inspiration for motion. No React Bits components or code included.",
+    ],
+    [
+      "Cloud services",
+      "AWS IoT Core",
+      "https://docs.aws.amazon.com/iot/",
+      "Planned MQTT connection, rules, and gateway identities.",
+    ],
+    [
+      "Data & API",
+      "AWS documentation",
+      "https://docs.aws.amazon.com/",
+      "DynamoDB, Lambda, and API Gateway integration.",
+    ],
+    [
+      "Accounts",
+      "Amazon Cognito",
+      "https://docs.aws.amazon.com/cognito/",
+      "Planned account registration, login, and authorization.",
+    ],
+  ];
+  main.innerHTML = `<div class="container section-space">${pageHeader("THE BUILDING BLOCKS", "Resources & acknowledgments.", "The tools, documentation, and design references behind this project.")}
+    <section class="resource-grid">${resources.map(([category, name, url, desc]) => `<a class="resource-card" href="${url}" target="_blank" rel="noreferrer"><span class="eyebrow dark-eyebrow">${category}</span><h2>${name} ↗</h2><p>${desc}</p></a>`).join("")}</section>
+    <section class="card integration-card"><h2>AI usage disclosure</h2><p>ChatGPT assisted with project planning, troubleshooting, and the implementation of this interface. The October 22, 2026 UI update includes generated HTML, CSS, JavaScript, and automated tests. Team members should review and adapt the implementation before submission.</p><p>The floating assistant currently uses a limited local response function. It is not connected to an LLM or AWS data. The final integration must retrieve the signed-in user’s authorized device data on the backend and keep device control outside the assistant.</p><p>Typography uses system fonts. Interface illustrations and charts are CSS and SVG; no stock imagery or external font service is required.</p></section></div>`;
+}
+function renderAssistantPage() {
+  main.innerHTML = `<div class="container section-space">${pageHeader("YOUR READ-ONLY DEVICE GUIDE", "A little clarity, on demand.", "Ask about the simulated temperature, humidity, mode, or output of either node.")}<section class="assistant-promo"><div><h2>Always within reach.</h2><p>The assistant panel follows you across pages and keeps this session’s conversation. Try “Status of both nodes.”</p><button class="button button-light" data-open-assistant>Open Smart Assistant ✦</button></div><div class="assistant-promo-symbol" aria-hidden="true">✦</div></section></div>`;
+}
 function renderNotFound() {
-  main.innerHTML = `
-    <div class="container">
-      <section class="card">
-        <h1>Page not found</h1>
-
-        <p>
-          The requested page does not exist.
-        </p>
-
-        <a class="button button-primary" href="#/">
-          Return home
-        </a>
-      </section>
-    </div>
-  `;
+  main.innerHTML = `<div class="container section-space"><section class="card"><p class="eyebrow dark-eyebrow">404</p><h1>This signal went off course.</h1><p>The requested page does not exist.</p><a class="button button-primary" href="#/">Back to overview ↗</a></section></div>`;
 }
+store.subscribe(updateReadings);
+setInterval(() => {
+  if (!document.hidden) store.tick();
+}, 5000);
+renderRoute();
