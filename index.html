@@ -1,13 +1,79 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mis-web</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
+  <meta
+    name="description"
+    content="Make It Smart IoT monitoring and control dashboard"
+  >
+
+  <title>Make It Smart</title>
+</head>
+
+<body>
+  <a class="skip-link" href="#main-content">
+    Skip to main content
+  </a>
+
+  <header class="site-header">
+    <div class="header-content">
+      <a class="brand" href="#/">
+        <span class="brand-mark">A</span>
+
+        <span>
+          <strong>Make It Smart</strong>
+          <small>Sense · Connect · Control</small>
+        </span>
+      </a>
+
+      <button
+        id="menu-button"
+        class="menu-button"
+        type="button"
+        aria-expanded="false"
+        aria-controls="main-navigation"
+      >
+        Menu
+      </button>
+
+      <nav
+        id="main-navigation"
+        class="navigation"
+        aria-label="Main navigation"
+      >
+        <a href="#/" data-route="/">Home</a>
+        <a href="#/dashboard" data-route="/dashboard">Dashboard</a>
+        <a href="#/assistant" data-route="/assistant">Assistant</a>
+        <a href="#/admin" data-route="/admin">Admin</a>
+        <a href="#/references" data-route="/references">References</a>
+        <a href="#/login" data-route="/login">Log in</a>
+      </nav>
+    </div>
+
+    <div class="environment-banner">
+      Mock device data is enabled
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <span>Make It Smart IoT Project</span>
+      <span>University of Arizona</span>
+    </div>
+  </footer>
+
+  <noscript>
+    This website requires JavaScript to display device data.
+  </noscript>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
