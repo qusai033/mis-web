@@ -7,7 +7,7 @@ Status describes implemented code, not hardware/account acceptance. Update this 
 | Responsive plain HTML/CSS/JS site, HTTPS | Deployed demo confirmed by user | Desktop and phone screenshots |
 | Two uniquely identified sensor nodes | DHT11 firmware prepared | Flash both boards, valid readings, distinguish node IDs |
 | Independent automatic/manual output | Firmware and host logic tests prepared | LED test on each node and cross-node isolation |
-| ESP32-S3 BLE + Wi-Fi + MQTT/TLS | Gateway firmware prepared | Confirm board model, compile/flash, certificate/TLS connection |
+| ESP-WROOM-32 BLE + Wi-Fi + MQTT/TLS | ELEGOO classic ESP32 target; gateway build passed | Flash physical board, certificate/TLS connection, memory/reconnect tests |
 | Original timestamps and ≥5 min offline retention | 512-record powered-RAM queue and recovery messages implemented | Timed five-minute outage, ~60 records per node, no drops/gaps |
 | IoT rules → DynamoDB | Earlier setup reported, read-only audit supplied | Correct schemas/rules and live records from physical gateway |
 | Recovery only affects history | Existing recovery design expected | Active Lambda, permissions, original timestamps, latest state remains live |
@@ -35,7 +35,7 @@ Status describes implemented code, not hardware/account acceptance. Update this 
 
 ## Team handoff
 
-Hardware teammate: confirm ESP32-S3 module/flash, wire DHT11 sensors, generate CSR, upload both node builds and gateway, record serial tests.
+Hardware teammate: use the updated ELEGOO ESP-WROOM-32 target, verify detected flash size, wire DHT11 sensors, generate CSR, upload both node builds and gateway, record serial tests.
 
 Qusai: run AWS audit in Ohio, finish gateway certificate policy/registry cutover, verify ingestion/recovery, then implement Cognito/API/LLM and connect the website.
 

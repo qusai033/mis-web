@@ -1,6 +1,6 @@
 # Make It Smart
 
-University of Arizona student IoT project: two Nano 33 BLE sensor nodes, an ESP32-S3 gateway, and a web interface. Target AWS region: **us-east-2 (Ohio)**.
+University of Arizona student IoT project: two Nano 33 BLE sensor nodes, an ESP-WROOM-32 gateway, and a web interface. Target AWS region: **us-east-2 (Ohio)**.
 
 ## Current version
 
@@ -61,6 +61,6 @@ See the Resources page for MDN, Vite, AWS documentation, and React Bits (visual 
 
 ## Hardware and AWS handoff
 
-The `firmware/` folder contains DHT11 firmware for two Nano 33 BLE nodes and an ESP32-S3 gateway. The `aws/` folder provides a read-only account audit, planned certificate provisioning, guarded gateway cutover, command smoke tests, and recovery evidence queries.
+The `firmware/` folder contains DHT11 firmware for two Nano 33 BLE nodes and an ESP-WROOM-32 gateway. The `aws/` folder provides a read-only account audit, planned certificate provisioning, guarded gateway cutover, command smoke tests, and recovery evidence queries.
 
 Start with [Hardware setup](docs/HARDWARE_SETUP.md), [AWS setup](docs/AWS_SETUP.md), and the [submission checklist](docs/SUBMISSION_CHECKLIST.md). This package preserves the deployed demo; Cognito, live API, and LLM integration remain separate work.

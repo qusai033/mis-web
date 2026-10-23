@@ -8,13 +8,17 @@
 #include <time.h>
 #include <atomic>
 #include "protocol.h"
+
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error This gateway build targets the classic ESP32 / ESP-WROOM-32.
+#endif
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
 #include "secrets.example.h"
 #endif
 
-// ESP32-S3 uses three independent execution contexts: BLE worker, loop publisher,
+// ESP-WROOM-32 uses three independent execution contexts: BLE worker, loop publisher,
 // and ESP-MQTT task. Wi-Fi/TLS reconnects cannot block the BLE acquisition loop.
 struct Record {
   uint8_t packet[20];
@@ -229,7 +233,10 @@ void setup() {
   readings = xQueueCreate(512, sizeof(Record)); // >21 min at 2 readings / 5 sec, no PSRAM required.
   incoming = xQueueCreate(4, sizeof(CloudCommand)); acknowledgments = xQueueCreate(32, sizeof(int));
   if (!readings || !incoming || !acknowledgments) { Serial.println("Queue allocation failed"); while (true) delay(1000); }
-  xTaskCreate(bleTask, "mis-ble", 10000, nullptr, 1, nullptr);
+  if (xTaskCreate(bleTask, "mis-ble", 10000, nullptr, 1, nullptr) != pdPASS) {
+    Serial.println("BLE task allocation failed; gateway stopped");
+    while (true) delay(1000);
+  }
   WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   Serial.println("BLE acquisition started. Waiting for Wi-Fi and NTP before TLS.");

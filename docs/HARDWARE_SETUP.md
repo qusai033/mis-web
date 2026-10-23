@@ -1,10 +1,10 @@
-# Hardware handoff: DHT11 + two Nano 33 BLE nodes + ESP32-S3
+# Hardware handoff: DHT11 + two Nano 33 BLE nodes + ESP-WROOM-32
 
 This package adds firmware; it does not yet connect the website to AWS. The website remains in demo mode. Read `SUBMISSION_CHECKLIST.md` for remaining work and `AWS_SETUP.md` for the cloud steps.
 
 ## 1. Confirm the physical setup
 
-The user confirmed **DHT11**. The defaults are **D2** for its data pin and **LED_BUILTIN** as the controlled output. Confirm the exact ESP32-S3 board/module name and its flash size before uploading. The included `gateway` environment targets **ESP32-S3-DevKitC-1, 8 MB flash**, without requiring PSRAM or an SD card. A different board needs its matching PlatformIO board setting; do not assume that all S3 boards share this configuration.
+The user confirmed **DHT11**. The defaults are **D2** for its data pin and **LED_BUILTIN** as the controlled output. The confirmed gateway is the **ELEGOO ESP-32 development board with ESP-WROOM-32 and USB-C**. The `gateway` environment uses PlatformIO **`esp32dev`**, the classic ESP32 with a standard **4 MB flash** profile, without PSRAM or an SD card. Check the detected flash size in the upload log; stop if it is smaller than 4 MB. USB-C is the connector shape; this board uses USB-to-UART for flashing and serial output, so no S3 native-USB build flag is enabled.
 
 | Connection | Nano 33 BLE |
 |---|---|
@@ -70,14 +70,16 @@ Keep `GATEWAY_ID` as `gw-01`. `secrets.h`, `certs/`, key files, and build output
 
 ## 5. Upload the gateway
 
-1. Confirm your S3 board model/flash setting as described in Step 1.
+First select **gateway → General → Build**. This can compile with `secrets.example.h`; successful compilation alone does not connect to Wi-Fi or AWS. Add the actual credentials to the ignored `secrets.h` before uploading for the integration test. CLI equivalent from `firmware/`: `pio run -e gateway`.
+
+1. Use the updated `gateway` environment (`board = esp32dev`) described in Step 1.
 2. Connect the gateway USB cable.
 3. Select **gateway → General → Upload**.
 4. Open the serial monitor at 115200 baud.
 5. Expected progress: `BLE acquisition started`, connections to both node IDs, `NTP synchronized`, then `MQTT connected`.
 6. Every five seconds, the status line shows Wi-Fi/MQTT connectivity, queued readings, in-flight count, and dropped count.
 
-Some S3 boards have separate UART and native-USB ports. Select the correct port; if necessary hold BOOT while pressing/releasing RESET to enter the bootloader. Confirm board-specific USB settings rather than changing the sensor firmware.
+Use a USB data cable and select the board's COM/serial port. Upload speed is set to 115200 for reliability. If the uploader stays on `Connecting...`, hold BOOT, press/release EN (RESET), then release BOOT once writing begins. Close the serial monitor before uploading. If no port appears, check the cable and install the driver matching the board's USB-to-UART chip; do not assume its chip model from the USB-C connector.
 
 ## 6. Understand the reliability behavior
 
@@ -95,7 +97,7 @@ Some S3 boards have separate UART and native-USB ports. Select the correct port;
 
 ## Validation status
 
-Host-side C++ tests check packet encoding, target isolation, duplicate tokens, automatic/manual control, atomic threshold validation, and invalid sensor behavior. Board build results are recorded in the pull request. Physical flashing, RF behavior, sensor readings, credentials, Wi-Fi reconnection, and AWS ingestion require the team's devices/account and are **not yet verified**.
+Host-side C++ tests check packet encoding, target isolation, duplicate tokens, automatic/manual control, atomic threshold validation, and invalid sensor behavior. The classic ESP32 gateway build passed with `pio run -e gateway` using the placeholder credentials: firmware size 1,170,581 bytes of the default 1,310,720-byte application partition (89.3%). This verifies compilation and linking, not connection to hardware or AWS. Nano board builds remain unverified. Physical flashing, RF behavior, sensor readings, credentials, Wi-Fi reconnection, and AWS ingestion require the team's devices/account and are **not yet verified**.
 
 ## References
 
@@ -105,3 +107,5 @@ Host-side C++ tests check packet encoding, target isolation, duplicate tokens, a
 - [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino)
 - [ESP-MQTT, IDF 4.4 API used by the pinned core](https://docs.espressif.com/projects/esp-idf/en/v4.4/esp32/api-reference/protocols/mqtt.html)
 - [PlatformIO installation](https://docs.platformio.org/en/latest/integration/ide/vscode.html)
+
+- [PlatformIO ESP32 Dev Module profile](https://docs.platformio.org/en/latest/boards/espressif32/esp32dev.html)
