@@ -2225,3 +2225,11 @@ dialog footer {
 .password-guidance { font-size: .9rem; line-height: 1.55; color: #475569; }
 .account-field input[aria-invalid="true"] { border-color: #ab0520; }
 @media (max-width: 480px) { .account-name-row { grid-template-columns: 1fr; gap: 0; } }
+
+.live-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem; margin: 1.5rem 0; }
+.live-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:1.5rem; margin:1.5rem 0; }
+.live-values { display:flex; flex-wrap:wrap; gap:2rem; margin:1.5rem 0; }
+.live-values dd { margin: .5rem 0; font-size:2rem; font-weight:700; }
+.live-warning { background:#fff1d6; color:#624000; border-radius:.5rem; padding:.75rem; }
+.live-device { overflow-wrap:anywhere; }
+@media(max-width:700px) { .live-grid {grid-template-columns:1fr;} }

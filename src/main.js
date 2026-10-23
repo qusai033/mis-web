@@ -1,9 +1,13 @@
 import "./styles.css";
-import { account } from "./auth.js";
+import { account, getAuthSession } from "./auth.js";
 import { createDemoStore } from "./demo.js";
 import { mountAssistant } from "./components/assistant.js";
 import { temperatureChart } from "./components/chart.js";
 
+import { createDeviceApi } from './device-api.js';
+import { mountLiveDashboard } from './components/live-dashboard.js';
+const deviceApi = createDeviceApi(getAuthSession);
+let disposeLive;
 const store = createDemoStore();
 const assistant = mountAssistant(store);
 const main = document.querySelector("#main-content");
@@ -61,6 +65,7 @@ function toast(message) {
 }
 
 function renderRoute(focus = false) {
+  disposeLive?.(); disposeLive = null;
   if (dialog.open) dialog.close();
   route = location.hash.slice(1) || "/";
   navigation.classList.remove("open");
@@ -71,7 +76,8 @@ function renderRoute(focus = false) {
   });
   const pages = {
     "/": renderHome,
-    "/dashboard": renderDashboard,
+    "/dashboard": () => { disposeLive = mountLiveDashboard(main, deviceApi); },
+    "/demo": renderDashboard,
     "/admin": renderSystem,
     "/references": renderResources,
     "/login": renderLogin,
@@ -81,6 +87,7 @@ function renderRoute(focus = false) {
   const titles = {
     "/": "Overview",
     "/dashboard": "Dashboard",
+    "/demo": "Simulator",
     "/admin": "System",
     "/references": "Resources",
     "/login": "Log in",
@@ -122,7 +129,7 @@ function renderHome() {
       <div class="feature-grid">
         <article class="feature-card"><span class="feature-number">01 / SENSE</span><div class="feature-graphic sensor-graphic" aria-hidden="true">◉<span></span><span></span></div><h3>Know your environment.</h3><p>Two Nano 33 BLE nodes measure temperature and humidity, with independent output states.</p><a href="#/dashboard">Explore the readings <span aria-hidden="true">↗</span></a></article>
         <article class="feature-card"><span class="feature-number">02 / CONNECT</span><div class="feature-graphic connect-graphic" aria-hidden="true"><i></i><i></i><i></i><b>↗</b></div><h3>Keep the story connected.</h3><p>The planned gateway bridges BLE and Wi-Fi, with offline buffering to preserve original timestamps.</p><a href="#/admin">See the system <span aria-hidden="true">↗</span></a></article>
-        <article class="feature-card"><span class="feature-number">03 / CONTROL</span><div class="feature-graphic control-graphic" aria-hidden="true"><span></span><span></span></div><h3>Make the right adjustment.</h3><p>Explore automatic thresholds and manual controls for each node in the interactive simulator.</p><a href="#/dashboard">Try the controls <span aria-hidden="true">↗</span></a></article>
+        <article class="feature-card"><span class="feature-number">03 / CONTROL</span><div class="feature-graphic control-graphic" aria-hidden="true"><span></span><span></span></div><h3>Make the right adjustment.</h3><p>Explore automatic thresholds and manual controls for each node in the interactive simulator.</p><a href="#/demo">Try the controls <span aria-hidden="true">↗</span></a></article>
       </div>
     </section>
     <section class="container"><div class="assistant-promo"><div><p class="eyebrow">A LITTLE HELP, ALWAYS CLOSE</p><h2>Your devices.<br>In plain language.</h2><p>Ask about either node, compare their readings, or check an output. Your read-only guide is one click away on every page.</p><button class="button button-light" data-open-assistant>Ask Smart Assistant <span aria-hidden="true">✦</span></button></div><div class="sample-conversation"><p class="sample-question">What’s happening with both nodes?</p><p class="sample-answer"><span aria-hidden="true">✦</span> Let’s look at their temperature, humidity, operating mode, and output.</p><small>Demo conversation · Live LLM integration is a future step</small></div></div></section>
@@ -291,11 +298,11 @@ function openSettings(id) {
 function renderSystem() {
   main.innerHTML = `<div class="container section-space">${pageHeader("HOW IT FITS TOGETHER", "One system. Independent nodes.", "Architecture and integration status for the Make It Smart project.")}
     <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP-WROOM-32<br>Command routing · Buffering</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
-    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings and controls</td><td><span class="pill">BROWSER SIMULATION</span></td></tr><tr><td>Account access</td><td>Cognito forms connected; deployment acceptance pending</td></tr><tr><td>Device ownership</td><td>Authenticated API pending</td></tr><tr><td>AWS telemetry and commands</td><td>API integration pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
+    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings</td><td>AWS read-only dashboard; source and freshness shown</td></tr><tr><td>Device controls</td><td><span class="pill">SIMULATOR ONLY</span></td></tr><tr><td>Account access</td><td>Cognito sign-in connected</td></tr><tr><td>Device ownership</td><td>Enforced by read API</td></tr><tr><td>AWS commands</td><td>Command API pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
     <section class="notice"><h3>Administration is not connected yet.</h3><p>Device registration, ownership, administrator roles, and recovery logs must be enforced and retrieved by the authenticated backend. This demo does not claim devices or display invented recovery results.</p></section></div>`;
 }
 function renderLogin() {
-  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Sign in or create your project account. Live device access will follow when the secure API is connected.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card" id="account-panel"></section></div>`;
+  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Sign in or create your project account. View your assigned device readings after signing in.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card" id="account-panel"></section></div>`;
   account.mount(document.querySelector('#account-panel'));
 }
 function renderResources() {
@@ -355,6 +362,7 @@ renderRoute();
 
 document.addEventListener('accountchange', (event) => {
   document.querySelector('.nav-login').textContent = event.detail.signedIn ? 'My account ↗' : 'Log in ↗';
+  if (route === '/dashboard') renderRoute();
 });
 window.addEventListener('focus', () => account.checkSession());
 account.checkSession();

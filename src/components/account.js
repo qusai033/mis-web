@@ -40,11 +40,11 @@ export function createAccountController(api) {
     if (['login','signup','resetConfirm','newPassword'].includes(current)) inputs += field('password',current==='resetConfirm'||current==='newPassword'?'New password':'Password','password',current==='login'?'current-password':'new-password');
     if (['signup','resetConfirm','newPassword'].includes(current)) inputs += '<p class="password-guidance" id="password-guidance">Include a symbol such as !, @, or #. Use a long, unique password with uppercase and lowercase letters and numbers. Additional account password rules may apply.</p>' + field('confirmPassword','Confirm password','password','new-password');
     if (['confirm','resetConfirm','mfa'].includes(current)) inputs += field('code','Verification code','text','one-time-code');
-    root.innerHTML = `<h2 tabindex="-1">${titles[current]}</h2><p>Account access uses Amazon Cognito. Device data and controls remain simulated while the API is being connected.</p>
+    root.innerHTML = `<h2 tabindex="-1">${titles[current]}</h2><p>Account access uses Amazon Cognito. Your assigned device readings are available on the dashboard.</p>
       <p class="account-message" role="status" aria-live="polite">${escape(message)}</p>
-      ${user ? `<p>Signed in as <strong>${escape(user.signInDetails?.loginId || user.username)}</strong>.</p><button class="button button-primary" data-action="logout" ${busy?'disabled':''}>Sign out</button>` : `<form><fieldset ${busy?'disabled':''}>${inputs}<button class="button button-primary" type="submit">${busy?'Please wait…':buttons[current]}</button></fieldset></form>
+      ${user ? `<p>Signed in as <strong>${escape(user.signInDetails?.loginId || user.username)}</strong>.</p><a class="button button-primary" href="#/dashboard">Open dashboard ↗</a><button class="button button-subtle" data-action="logout" ${busy?'disabled':''}>Sign out</button>` : `<form><fieldset ${busy?'disabled':''}>${inputs}<button class="button button-primary" type="submit">${busy?'Please wait…':buttons[current]}</button></fieldset></form>
       <div class="account-actions">${current==='login'?'<button data-view="signup">Create account</button><button data-view="reset">Forgot password?</button><button data-view="confirm">Confirm an account</button>':'<button data-view="login">Back to sign in</button>'}${current==='confirm'?'<button data-action="resend">Resend code</button>':''}</div>`}
-      <a class="account-demo" href="#/dashboard">Explore the demo dashboard ↗</a>`;
+      <a class="account-demo" href="#/demo">Explore the simulator ↗</a>`;
     root.querySelectorAll('button').forEach(b => { b.disabled = busy; });
     root.querySelector('form')?.addEventListener('submit', submit);
     if (root.querySelector('#password-guidance')) root.querySelector('[name="password"]').setAttribute('aria-describedby','password-guidance');
@@ -83,7 +83,7 @@ export function createAccountController(api) {
   }
   async function finishSignIn(result) {
     view = signInView(result);
-    if (view === 'account') { view = 'login'; await refresh(); if (!user) throw new Error('No valid session was returned. Please sign in again.'); view = 'account'; message = 'Signed in. Live device access is still pending.'; }
+    if (view === 'account') { view = 'login'; await refresh(); if (!user) throw new Error('No valid session was returned. Please sign in again.'); view = 'account'; message = 'Signed in. Open the dashboard to view your assigned devices.'; }
     else if (view === 'confirm') message = 'Confirm your account using the code sent to your email, or request a new code.';
     else if (view === 'reset') message = 'A password reset is required. Request a reset code below.';
     else message = 'Complete the additional verification below.';

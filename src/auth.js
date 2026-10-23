@@ -12,3 +12,5 @@ Amplify.configure({ Auth: { Cognito: {
 cognitoUserPoolsTokenProvider.setKeyValueStorage(sessionStorage);
 
 export const account = createAccountController(auth);
+
+export const getAuthSession = () => auth.fetchAuthSession();

@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDeviceApi } from '../src/device-api.js';
+import { readingCard } from '../src/components/live-dashboard.js';
+test('no session never sends a device request', async()=>{
+  let called=false; const api=createDeviceApi(async()=>({}),async()=>{called=true;});
+  await assert.rejects(api.list(),e=>e.status===401);assert.equal(called,false);
+});
+test('uses access token, follows pagination, and does not put token in URL',async()=>{
+  const calls=[];const pages=[{devices:[{deviceId:'node-01'}],nextToken:'x+/='},{devices:[{deviceId:'node-02'}],nextToken:null}];
+  const api=createDeviceApi(async()=>({tokens:{accessToken:'access',idToken:'wrong'}}),async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>pages.shift()};});
+  assert.equal((await api.list()).length,2);
+  assert.match(calls[1].url,/nextToken=x%2B%2F%3D/);
+  assert.equal(calls[0].opts.headers.Authorization,'Bearer access');
+  assert.equal(calls[0].opts.cache,'no-store');assert.equal(calls[0].url.includes('access'),false);
+});
+test('API rejection is surfaced without falling back to demo values',async()=>{
+  const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async()=>({ok:false,status:403}));
+  await assert.rejects(api.state('node-01'),e=>e.status===403);
+});
+test('stale and invalid readings are explicit and untrusted values are escaped',()=>{
+  const result={stale:true,reason:'old_reading',sample:{ts:1792625214962,readings:{temperatureC:23.6,humidityPct:null},state:{mode:'<script>'}}};
+  const html=readingCard({deviceId:'node-01',gatewayId:'gw-mock'},result);
+  assert.match(html,/STALE READING/);assert.match(html,/EC2 mock source/);assert.match(html,/23.6 °C/);assert.match(html,/Unavailable/);assert.equal(html.includes('<script>'),false);
+  result.sample.sensorValid=false;assert.equal(readingCard({deviceId:'node-01'},result).includes('23.6'),false);
+});
