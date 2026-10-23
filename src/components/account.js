@@ -15,7 +15,8 @@ export function signInView(result) {
 
 export function createAccountController(api) {
   let view = 'login', username = '', user = null, busy = false, message = '', root;
-  let checked = false;
+  let checked = false, firstName = '', lastName = '';
+  const eye = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const titles = {login:'Welcome back',signup:'Create an account',confirm:'Confirm your email',reset:'Reset your password',resetConfirm:'Choose a new password',mfa:'Verify your sign-in',newPassword:'Choose a new password',account:'Your account'};
   const buttons = {login:'Sign in',signup:'Create account',confirm:'Confirm account',reset:'Send reset code',resetConfirm:'Save password',mfa:'Verify code',newPassword:'Save password'};
   function notify() { document.dispatchEvent(new CustomEvent('accountchange', { detail: { signedIn: Boolean(user) } })); }
@@ -26,14 +27,18 @@ export function createAccountController(api) {
     notify();
   }
   function field(name,label,type='text',autocomplete='off',value='') {
-    return `<label class="account-field">${label}<input name="${name}" type="${type}" autocomplete="${autocomplete}" value="${escape(value)}" required ${name==='code'?'inputmode="numeric"':''}></label>`;
+    const id = `account-${name}`;
+    const input = `<input id="${id}" name="${name}" type="${type}" autocomplete="${autocomplete}" value="${escape(value)}" required ${name==='code'?'inputmode="numeric"':''}>`;
+    return `<div class="account-field"><label for="${id}">${label}</label>${type==='password' ? `<div class="password-input">${input}<button type="button" class="password-toggle" data-password="${name}" aria-controls="${id}" aria-label="Show ${label.toLowerCase()}" aria-pressed="false">${eye}<span>Show</span></button></div>` : input}</div>`;
   }
   function render(focus=false) {
     if (!root?.isConnected) return;
     const current = user ? 'account' : view;
     let inputs = '';
+    if (current === 'signup') inputs += `<div class="account-name-row">${field('firstName','First name','text','given-name',firstName)}${field('lastName','Last name','text','family-name',lastName)}</div>`;
     if (['login','signup','confirm','reset','resetConfirm'].includes(current)) inputs += field('username', current==='signup'?'Email (used to sign in)':'Username or email',current==='signup'?'email':'text','username',username);
     if (['login','signup','resetConfirm','newPassword'].includes(current)) inputs += field('password',current==='resetConfirm'||current==='newPassword'?'New password':'Password','password',current==='login'?'current-password':'new-password');
+    if (['signup','resetConfirm','newPassword'].includes(current)) inputs += '<p class="password-guidance" id="password-guidance">Include a symbol such as !, @, or #. Use a long, unique password with uppercase and lowercase letters and numbers. Additional account password rules may apply.</p>' + field('confirmPassword','Confirm password','password','new-password');
     if (['confirm','resetConfirm','mfa'].includes(current)) inputs += field('code','Verification code','text','one-time-code');
     root.innerHTML = `<h2 tabindex="-1">${titles[current]}</h2><p>Account access uses Amazon Cognito. Device data and controls remain simulated while the API is being connected.</p>
       <p class="account-message" role="status" aria-live="polite">${escape(message)}</p>
@@ -42,12 +47,22 @@ export function createAccountController(api) {
       <a class="account-demo" href="#/dashboard">Explore the demo dashboard ↗</a>`;
     root.querySelectorAll('button').forEach(b => { b.disabled = busy; });
     root.querySelector('form')?.addEventListener('submit', submit);
+    if (root.querySelector('#password-guidance')) root.querySelector('[name="password"]').setAttribute('aria-describedby','password-guidance');
+    root.querySelectorAll('[data-password]').forEach(button => button.addEventListener('click', () => {
+      const input = root.querySelector(`[name="${button.dataset.password}"]`);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      button.setAttribute('aria-pressed', String(show));
+      const label = button.dataset.password === 'confirmPassword' ? 'confirm password' : 'password';
+      button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} ${label}`);
+      button.querySelector('span').textContent = show ? 'Hide' : 'Show';
+    }));
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
       username = root.querySelector('[name="username"]')?.value.trim() || username;
       view = b.dataset.view; message = ''; render(true);
     }));
     root.querySelector('[data-action="logout"]')?.addEventListener('click', () => run(async () => {
-      await api.signOut(); user = null; view = 'login'; username = ''; message = 'You have signed out.'; notify();
+      await api.signOut(); user = null; view = 'login'; username = ''; firstName = ''; lastName = ''; message = 'You have signed out.'; notify();
     }));
     root.querySelector('[data-action="resend"]')?.addEventListener('click', () => {
       username = root.querySelector('[name="username"]').value.trim();
@@ -79,10 +94,29 @@ export function createAccountController(api) {
     username = values.get('username')?.trim() || username;
     const password = values.get('password'), code = values.get('code')?.trim();
     const action = view;
+    firstName = values.get('firstName')?.trim() ?? firstName;
+    lastName = values.get('lastName')?.trim() ?? lastName;
+    // Validate in place so users can correct a typo without losing their input.
+    let invalidField, validationMessage;
+    if (action === 'signup' && (!firstName || !lastName)) {
+      invalidField = !firstName ? 'firstName' : 'lastName'; validationMessage = 'Enter your first and last name.';
+    } else if (['signup','resetConfirm','newPassword'].includes(action) && password !== values.get('confirmPassword')) {
+      invalidField = 'confirmPassword'; validationMessage = 'Passwords do not match. Please enter the same password in both fields.';
+    } else if (['signup','resetConfirm','newPassword'].includes(action) && !/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password || '')) {
+      invalidField = 'password'; validationMessage = 'Include at least one symbol, such as !, @, or #.';
+    }
+    root.querySelectorAll('[aria-invalid]').forEach(input => input.removeAttribute('aria-invalid'));
+    if (validationMessage) {
+      message = validationMessage;
+      const status = root.querySelector('.account-message'); status.textContent = message; status.id = 'account-validation';
+      const input = root.querySelector(`[name="${invalidField}"]`);
+      input.setAttribute('aria-invalid','true'); input.setAttribute('aria-describedby','account-validation'); input.focus();
+      return;
+    }
     return run(async () => {
       if (action === 'login') await finishSignIn(await api.signIn({ username, password, options: { authFlowType: 'USER_SRP_AUTH' } }));
       else if (action === 'signup') {
-        const result = await api.signUp({ username, password, options: { userAttributes: { email: username } } });
+        const result = await api.signUp({ username, password, options: { userAttributes: { email: username, given_name: firstName, family_name: lastName } } });
         view = result.isSignUpComplete ? 'login' : 'confirm';
         message = result.isSignUpComplete ? 'Account created. Sign in to continue.' : 'Check your email for the confirmation code.';
       } else if (action === 'confirm') {

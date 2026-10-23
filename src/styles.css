@@ -2216,3 +2216,12 @@ dialog footer {
 .account-message:empty { display: none; }
 .account-demo { display: inline-block; margin-top: 1.25rem; }
 .login-card button:disabled { opacity: .6; cursor: wait; }
+
+.account-name-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; }
+.password-input { position: relative; }
+.password-input input { padding-right: 6.5rem; }
+.password-toggle { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; padding: .4rem .6rem; border: 0; border-radius: .4rem; color: #0c234b; background: transparent; cursor: pointer; font: inherit; font-size: .85rem; }
+.password-toggle:hover { background: #eef2f8; }
+.password-guidance { font-size: .9rem; line-height: 1.55; color: #475569; }
+.account-field input[aria-invalid="true"] { border-color: #ab0520; }
+@media (max-width: 480px) { .account-name-row { grid-template-columns: 1fr; gap: 0; } }
