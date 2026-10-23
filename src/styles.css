@@ -2205,3 +2205,14 @@ dialog footer {
     scroll-behavior: auto !important;
   }
 }
+
+/* Account forms share the existing card and button system. */
+.account-field { display: grid; gap: .5rem; margin: 1rem 0; font-weight: 600; }
+.account-field input { width: 100%; min-width: 0; padding: .85rem; border: 1px solid #a6b2c4; border-radius: .6rem; font: inherit; color: #0c234b; background: #fff; }
+.login-card fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1.25rem 0; }
+.account-actions button { background: none; border: 0; color: #0c234b; text-decoration: underline; cursor: pointer; font: inherit; padding: .3rem 0; }
+.account-message { overflow-wrap: anywhere; }
+.account-message:empty { display: none; }
+.account-demo { display: inline-block; margin-top: 1.25rem; }
+.login-card button:disabled { opacity: .6; cursor: wait; }

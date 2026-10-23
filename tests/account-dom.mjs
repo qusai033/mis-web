@@ -1,0 +1,45 @@
+// Run with JSDOM_PATH pointing to an installed jsdom module (see docs/AUTH_SETUP.md).
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createAccountController } from '../src/components/account.js';
+const require = createRequire(import.meta.url);
+const { JSDOM } = require(process.env.JSDOM_PATH || 'jsdom');
+const dom = new JSDOM('<section id="root"></section>', {url:'https://example.test'});
+for (const key of ['document','CustomEvent','FormData']) globalThis[key] = dom.window[key];
+const calls=[];
+let signedIn=false;
+const api={
+ fetchAuthSession: async()=>({tokens:signedIn?{accessToken:'mock'}:undefined}),
+ getCurrentUser:async()=>({username:'<script>unsafe</script>'}),
+ signUp:async x=>{calls.push(['signup',x]);return {isSignUpComplete:false};},
+ confirmSignUp:async x=>{calls.push(['confirm',x]);return {isSignUpComplete:true};},
+ signIn:async x=>{calls.push(['signin',x]);signedIn=true;return {isSignedIn:true};},
+ signOut:async()=>{signedIn=false;},
+ resetPassword:async()=>({nextStep:{resetPasswordStep:'CONFIRM_RESET_PASSWORD_WITH_CODE'}}),
+ confirmResetPassword:async x=>calls.push(['reset',x]),
+};
+const root=document.querySelector('#root');
+const controller=createAccountController(api);
+await controller.mount(root);
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const fill=(name,value)=>{root.querySelector(`[name="${name}"]`).value=value;};
+const submit=async()=>{root.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await tick();};
+root.querySelector('[data-view="signup"]').click();
+fill('username','person@example.test');fill('password','Example123!');await submit();
+assert.match(root.textContent,/Confirm your email/);
+assert.equal(root.querySelector('[name="password"]'),null);
+fill('code','123456');await submit();
+assert.match(root.textContent,/Account confirmed/);
+fill('password','Example123!');await submit();
+assert.match(root.textContent,/Your account/);
+assert.equal(root.querySelector('script'),null);
+assert.equal(calls.find(c=>c[0]==='signin')[1].options.authFlowType,'USER_SRP_AUTH');
+root.querySelector('[data-action="logout"]').click();await tick();
+assert.match(root.textContent,/signed out/);
+root.querySelector('[data-view="reset"]').click();fill('username','person@example.test');await submit();
+fill('code','654321');fill('password','NewExample123!');await submit();
+assert.match(root.textContent,/Password reset/);
+assert.equal(calls.find(c=>c[0]==='reset')[1].confirmationCode,'654321');
+fill('password','preserve-on-focus');await controller.checkSession();
+assert.equal(root.querySelector('[name="password"]').value,'preserve-on-focus');
+console.log('PASS: mocked sign-up, confirmation, SRP login, escaped identity, logout, reset, focus preservation');

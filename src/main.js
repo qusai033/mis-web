@@ -1,4 +1,5 @@
 import "./styles.css";
+import { account } from "./auth.js";
 import { createDemoStore } from "./demo.js";
 import { mountAssistant } from "./components/assistant.js";
 import { temperatureChart } from "./components/chart.js";
@@ -104,12 +105,12 @@ function renderHome() {
         <div class="hero-actions"><a class="button button-primary" href="#/dashboard">Explore the dashboard <span aria-hidden="true">↗</span></a><button class="button button-ghost" data-open-assistant>Meet your assistant <span aria-hidden="true">✦</span></button></div>
         <div class="hero-footnote"><span class="status-dot"></span> Try it now with simulated device data</div>
       </div>
-      <div class="system-scene" aria-label="Illustration: two BLE sensor nodes connect to an ESP32-S3 gateway and an AWS cloud destination. Connection is simulated.">
+      <div class="system-scene" aria-label="Illustration: two BLE sensor nodes connect to an ESP-WROOM-32 gateway and an AWS cloud destination. Connection is simulated.">
         <div class="scene-grid" aria-hidden="true"></div><div class="scene-orbit orbit-one" aria-hidden="true"></div><div class="scene-orbit orbit-two" aria-hidden="true"></div>
         <div class="scene-heading"><span>YOUR CONNECTED WORLD</span><span class="scene-tag">DEMO</span></div>
         <div class="scene-cloud"><span aria-hidden="true">☁</span><div>AWS Cloud<small>Planned connection</small></div></div>
         <div class="scene-link cloud-link" aria-hidden="true"></div>
-        <div class="scene-gateway"><span class="chip-icon" aria-hidden="true">▦</span><strong>ESP32-S3</strong><small>THE CONNECTION POINT</small><span class="gateway-pips" aria-hidden="true">● ● ●</span></div>
+        <div class="scene-gateway"><span class="chip-icon" aria-hidden="true">▦</span><strong>ESP-WROOM-32</strong><small>THE CONNECTION POINT</small><span class="gateway-pips" aria-hidden="true">● ● ●</span></div>
         <div class="scene-link node-link-one" aria-hidden="true"></div><div class="scene-link node-link-two" aria-hidden="true"></div>
         <div class="scene-node scene-node-one"><div><span class="status-dot"></span> NODE 01 <span>BLE</span></div><strong><span data-hero-temp="node-01">23.8</span><small>°C</small></strong><p>Temperature sensor</p><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
         <div class="scene-node scene-node-two"><div><span class="status-dot"></span> NODE 02 <span>BLE</span></div><strong><span data-hero-temp="node-02">27.2</span><small>°C</small></strong><p>Temperature sensor</p><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
@@ -126,7 +127,7 @@ function renderHome() {
     </section>
     <section class="container"><div class="assistant-promo"><div><p class="eyebrow">A LITTLE HELP, ALWAYS CLOSE</p><h2>Your devices.<br>In plain language.</h2><p>Ask about either node, compare their readings, or check an output. Your read-only guide is one click away on every page.</p><button class="button button-light" data-open-assistant>Ask Smart Assistant <span aria-hidden="true">✦</span></button></div><div class="sample-conversation"><p class="sample-question">What’s happening with both nodes?</p><p class="sample-answer"><span aria-hidden="true">✦</span> Let’s look at their temperature, humidity, operating mode, and output.</p><small>Demo conversation · Live LLM integration is a future step</small></div></div></section>
     <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">BUILT TOGETHER</p><h2>The people behind the signals.</h2></div><p>A University of Arizona student project connecting embedded systems, cloud services, and the web.</p></div>
-      <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Gateway engineering</h3><b>Team member name to be added</b><p>ESP32-S3, BLE routing, Wi-Fi, MQTT, and offline buffering.</p></article><article><span>03</span><h3>Sensor engineering</h3><b>Team member name to be added</b><p>Nano 33 BLE nodes, sensing, automatic control, and outputs.</p></article></div>
+      <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Gateway engineering</h3><b>Team member name to be added</b><p>ESP-WROOM-32, BLE routing, Wi-Fi, MQTT, and offline buffering.</p></article><article><span>03</span><h3>Sensor engineering</h3><b>Team member name to be added</b><p>Nano 33 BLE nodes, sensing, automatic control, and outputs.</p></article></div>
     </section>`;
   updateReadings();
 }
@@ -141,7 +142,7 @@ function renderDashboard() {
     <div class="dashboard-section-heading"><h2>Device overview <span>02</span></h2><span class="meta">Current session · °C / % RH</span></div>
     <section class="device-grid" aria-label="Simulated devices">${nodes.map(deviceCard).join("")}</section>
     <div class="dashboard-bottom"><section class="card activity-card"><div class="dashboard-section-heading"><h2>Session activity</h2><span class="pill">LOCAL DEMO</span></div><ul id="activity-list"></ul></section><section class="insight-card"><span class="insight-icon" aria-hidden="true">✦</span><h2>Curious about a reading?</h2><p>Your assistant can summarize either node or both. It reads the same simulated values you see here.</p><button class="button button-subtle" data-open-assistant>Ask about your nodes ↗</button></section></div>
-    <p class="workspace-note">This demo does not validate real hardware, AWS connectivity, authentication, or offline recovery.</p></div>`;
+    <p class="workspace-note">This demo does not validate real hardware, AWS device connectivity or offline recovery.</p></div>`;
   main
     .querySelector("#pause-demo")
     .addEventListener("click", () => store.setPaused(!store.snapshot().paused));
@@ -289,12 +290,13 @@ function openSettings(id) {
 
 function renderSystem() {
   main.innerHTML = `<div class="container section-space">${pageHeader("HOW IT FITS TOGETHER", "One system. Independent nodes.", "Architecture and integration status for the Make It Smart project.")}
-    <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP32-S3<br>Command routing · Buffering</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
-    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings and controls</td><td><span class="pill">BROWSER SIMULATION</span></td></tr><tr><td>Accounts and device ownership</td><td>Cognito integration pending</td></tr><tr><td>AWS telemetry and commands</td><td>API integration pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
+    <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP-WROOM-32<br>Command routing · Buffering</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
+    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings and controls</td><td><span class="pill">BROWSER SIMULATION</span></td></tr><tr><td>Account access</td><td>Cognito forms connected; deployment acceptance pending</td></tr><tr><td>Device ownership</td><td>Authenticated API pending</td></tr><tr><td>AWS telemetry and commands</td><td>API integration pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
     <section class="notice"><h3>Administration is not connected yet.</h3><p>Device registration, ownership, administrator roles, and recovery logs must be enforced and retrieved by the authenticated backend. This demo does not claim devices or display invented recovery results.</p></section></div>`;
 }
 function renderLogin() {
-  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Your account will keep your devices and controls together. Explore the interface while the account connection is being prepared.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card"><span class="pill">INTEGRATION PENDING</span><h2>Account access</h2><p>Amazon Cognito sign-in and registration are not connected in this version.</p><div class="notice"><p>The demo works without an account. It uses simulated devices and cannot send commands to hardware.</p></div><a class="button button-primary" href="#/dashboard">Explore the demo dashboard ↗</a><p class="meta">No email or password is collected here.</p></section></div>`;
+  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Sign in or create your project account. Live device access will follow when the secure API is connected.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card" id="account-panel"></section></div>`;
+  account.mount(document.querySelector('#account-panel'));
 }
 function renderResources() {
   const resources = [
@@ -332,7 +334,7 @@ function renderResources() {
       "Accounts",
       "Amazon Cognito",
       "https://docs.aws.amazon.com/cognito/",
-      "Planned account registration, login, and authorization.",
+      "Account registration and login; server-side device authorization remains pending.",
     ],
   ];
   main.innerHTML = `<div class="container section-space">${pageHeader("THE BUILDING BLOCKS", "Resources & acknowledgments.", "The tools, documentation, and design references behind this project.")}
@@ -350,3 +352,9 @@ setInterval(() => {
   if (!document.hidden) store.tick();
 }, 5000);
 renderRoute();
+
+document.addEventListener('accountchange', (event) => {
+  document.querySelector('.nav-login').textContent = event.detail.signedIn ? 'My account ↗' : 'Log in ↗';
+});
+window.addEventListener('focus', () => account.checkSession());
+account.checkSession();
