@@ -1,0 +1,301 @@
+#include <Arduino.h>
+#include <WiFi.h>
+#include <NimBLEDevice.h>
+#include <ArduinoJson.h>
+#include <mqtt_client.h>
+#include <esp_timer.h>
+#include <esp_system.h>
+#include <time.h>
+#include <atomic>
+#include "protocol.h"
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
+
+// ESP32-S3 uses three independent execution contexts: BLE worker, loop publisher,
+// and ESP-MQTT task. Wi-Fi/TLS reconnects cannot block the BLE acquisition loop.
+struct Record {
+  uint8_t packet[20];
+  uint64_t uptime;
+  int16_t rssi;
+  bool offline;
+  bool hadTime;
+  char cmdId[37];
+};
+struct CloudCommand { char topic[128]; char json[1024]; };
+struct CommandMemo { uint32_t token = 0; char id[37] = {}; };
+struct Node {
+  NimBLEClient* client = nullptr;
+  NimBLERemoteCharacteristic* telemetry = nullptr;
+  NimBLERemoteCharacteristic* command = nullptr;
+  uint16_t lastSeq = 0; bool seen = false;
+  CommandMemo memo[8]; uint8_t nextMemo = 0;
+};
+Node nodes[2];
+QueueHandle_t readings, incoming, acknowledgments;
+std::atomic<bool> cloudConnected{false};
+std::atomic<uint32_t> dropped{0};
+esp_mqtt_client_handle_t mqtt = nullptr;
+std::atomic<bool> clockReady{false};
+uint64_t bootEpoch = 0; // Epoch offset + monotonic uptime; fixed after first NTP sync.
+char bootId[17];
+uint32_t uploadNumber = 0, commandToken = 0;
+uint64_t uptimeMs() { return uint64_t(esp_timer_get_time()) / 1000; }
+uint64_t epochMs() { return clockReady.load() ? bootEpoch + uptimeMs() : 0; }
+const char* nodeId(int i) { return i == 0 ? "node-01" : "node-02"; }
+String topic(const char* suffix) { return String("mis/") + GATEWAY_ID + "/" + suffix; }
+
+void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
+  auto event = static_cast<esp_mqtt_event_handle_t>(data);
+  static CloudCommand assembly{};
+  static int received = 0;
+  switch (id) {
+    case MQTT_EVENT_CONNECTED:
+      cloudConnected = true;
+      for (int i = 0; i < 2; ++i) {
+        String t = topic((String("nodes/") + nodeId(i) + "/cmd").c_str());
+        esp_mqtt_client_subscribe(mqtt, t.c_str(), 1);
+      }
+      Serial.println("MQTT connected and command subscriptions requested");
+      break;
+    case MQTT_EVENT_DISCONNECTED: cloudConnected = false; received = 0; break;
+    case MQTT_EVENT_PUBLISHED:
+      // PUBACK confirms broker receipt, not successful DynamoDB processing.
+      xQueueSend(acknowledgments, &event->msg_id, 0); break;
+    case MQTT_EVENT_DATA:
+      if (event->current_data_offset == 0) {
+        received = 0; memset(&assembly, 0, sizeof(assembly));
+        if (event->topic_len <= 0 || event->topic_len >= int(sizeof(assembly.topic))) break;
+        memcpy(assembly.topic, event->topic, event->topic_len);
+      }
+      if (!assembly.topic[0] || event->total_data_len <= 0 || event->total_data_len >= int(sizeof(assembly.json)) ||
+          event->current_data_offset != received || received + event->data_len >= int(sizeof(assembly.json))) {
+        assembly.topic[0] = 0; received = 0; break;
+      }
+      memcpy(assembly.json + received, event->data, event->data_len); received += event->data_len;
+      if (received == event->total_data_len) {
+        assembly.json[received] = 0;
+        if (xQueueSend(incoming, &assembly, 0) != pdTRUE) Serial.println("Command queue full; command not applied");
+        assembly.topic[0] = 0; received = 0;
+      }
+      break;
+    default: break;
+  }
+}
+
+bool numeric(JsonVariantConst v, float min, float max) {
+  return !v.is<bool>() && v.is<float>() && isfinite(v.as<float>()) && v.as<float>() >= min && v.as<float>() <= max;
+}
+void processCommand(const CloudCommand& message) {
+  StaticJsonDocument<1536> doc;
+  if (deserializeJson(doc, message.json) || doc["v"] != 1 || strcmp(doc["kind"] | "", "command")) return;
+  int idx = -1;
+  for (int i = 0; i < 2; ++i) {
+    String expected = topic((String("nodes/") + nodeId(i) + "/cmd").c_str());
+    if (expected == message.topic && !strcmp(doc["deviceId"] | "", nodeId(i))) idx = i;
+  }
+  if (idx < 0) { Serial.println("Command topic/device mismatch"); return; }
+  uint64_t now = epochMs();
+  if (!now || !doc["expiresAt"].is<uint64_t>() || !doc["issuedAt"].is<uint64_t>() ||
+      doc["expiresAt"].as<uint64_t>() <= now || doc["issuedAt"].as<uint64_t>() > now + 5000 ||
+      doc["expiresAt"].as<uint64_t>() > now + 120000 ||
+      doc["issuedAt"].as<uint64_t>() >= doc["expiresAt"].as<uint64_t>() ||
+      doc["expiresAt"].as<uint64_t>() - doc["issuedAt"].as<uint64_t>() > 120000) { Serial.println("Command expired or invalid time"); return; }
+  const char* cmdId = doc["cmdId"] | "";
+  if (!*cmdId || strlen(cmdId) > 36) return;
+  Node& node = nodes[idx];
+  for (auto& memo : node.memo) if (!strcmp(memo.id, cmdId)) return; // QoS1 duplicate.
+  if (!node.client || !node.client->isConnected() || !node.command) { Serial.println("Target BLE node offline; command not applied"); return; }
+  uint8_t packet[12] = {mis::VERSION, uint8_t(idx + 1)};
+  const char* action = doc["action"] | "";
+  if (!strcmp(action, "set_mode")) {
+    const char* mode = doc["params"]["mode"] | "";
+    if (strcmp(mode, "auto") && strcmp(mode, "manual")) return;
+    packet[2] = mis::SET_MODE; packet[3] = !strcmp(mode, "auto");
+  } else if (!strcmp(action, "set_output")) {
+    const char* output = doc["params"]["output"] | "";
+    if (strcmp(output, "on") && strcmp(output, "off")) return;
+    packet[2] = mis::SET_OUTPUT; packet[3] = !strcmp(output, "on");
+  } else if (!strcmp(action, "set_settings")) {
+    // Both settings are required: atomic validation on gateway and node.
+    if (!numeric(doc["params"]["tempThresholdC"], 10, 40) || !numeric(doc["params"]["humidityThresholdPct"], 10, 95)) return;
+    packet[2] = mis::SET_SETTINGS;
+    mis::put16(packet + 8, lroundf(doc["params"]["tempThresholdC"].as<float>() * 100));
+    mis::put16(packet + 10, lroundf(doc["params"]["humidityThresholdPct"].as<float>() * 100));
+  } else return;
+  if (++commandToken == 0) ++commandToken;
+  mis::put32(packet + 4, commandToken);
+  if (node.command->writeValue(packet, sizeof(packet), true)) {
+    auto& memo = node.memo[node.nextMemo++ % 8]; memo.token = commandToken;
+    strlcpy(memo.id, cmdId, sizeof(memo.id));
+    Serial.printf("Forwarded %s only to %s; waiting for reported token\n", cmdId, nodeId(idx));
+  } else Serial.println("BLE write failed; command not confirmed");
+}
+
+void readNode(int idx) {
+  Node& node = nodes[idx];
+  if (!node.client || !node.client->isConnected() || !node.telemetry) return;
+  std::string value = node.telemetry->readValue();
+  mis::State state;
+  if (!mis::decode(reinterpret_cast<const uint8_t*>(value.data()), value.size(), state) || state.node != idx + 1) return;
+  if (node.seen && state.seq == node.lastSeq) return;
+  node.seen = true; node.lastSeq = state.seq;
+  Record record{}; memcpy(record.packet, value.data(), 20);
+  record.uptime = uptimeMs(); record.rssi = node.client->getRssi();
+  record.hadTime = clockReady.load();
+  record.offline = !cloudConnected.load() || !record.hadTime;
+  for (auto& memo : node.memo) if (memo.token && memo.token == state.token) strlcpy(record.cmdId, memo.id, sizeof(record.cmdId));
+  if (xQueueSend(readings, &record, 0) != pdTRUE) {
+    dropped++; Serial.println("Reading buffer full; newest sample dropped");
+  }
+}
+void discoverNodes() {
+  auto scan = NimBLEDevice::getScan(); scan->setActiveScan(true);
+  NimBLEScanResults results = scan->start(1, false);
+  for (int r = 0; r < results.getCount(); ++r) {
+    auto device = results.getDevice(r);
+    for (int idx = 0; idx < 2; ++idx) {
+      Node& node = nodes[idx];
+      if ((node.client && node.client->isConnected()) || device.getName() != nodeId(idx) ||
+          !device.isAdvertisingService(NimBLEUUID(mis::SERVICE))) continue;
+      if (!node.client) { node.client = NimBLEDevice::createClient(); node.client->setConnectTimeout(2); }
+      node.telemetry = nullptr; node.command = nullptr;
+      if (!node.client->connect(&device, true)) continue;
+      auto service = node.client->getService(mis::SERVICE);
+      if (service) { node.telemetry = service->getCharacteristic(mis::TELEMETRY); node.command = service->getCharacteristic(mis::COMMAND); }
+      if (!node.telemetry || !node.command || !node.telemetry->canRead() || !node.command->canWrite()) { node.client->disconnect(); continue; }
+      node.seen = false; Serial.printf("BLE connected: %s\n", nodeId(idx));
+    }
+  }
+  scan->clearResults();
+}
+void bleTask(void*) {
+  NimBLEDevice::init("mis-gateway");
+  uint32_t scanAt = 0;
+  while (true) {
+    CloudCommand cmd;
+    while (xQueueReceive(incoming, &cmd, 0) == pdTRUE) processCommand(cmd);
+    for (int i = 0; i < 2; ++i) readNode(i);
+    bool missing = false;
+    for (auto& node : nodes) if (!node.client || !node.client->isConnected()) missing = true;
+    if (missing && uint32_t(millis() - scanAt) >= 5000) { scanAt = millis(); discoverNodes(); }
+    vTaskDelay(pdMS_TO_TICKS(200));
+  }
+}
+
+void writeRecord(JsonObject out, const Record& record) {
+  mis::State state; mis::decode(record.packet, 20, state);
+  out["deviceId"] = nodeId(state.node - 1); out["seq"] = state.seq;
+  out["ts"] = bootEpoch + record.uptime; out["tsSource"] = record.hadTime ? "ntp" : "uptime";
+  out["uptimeMs"] = record.uptime; out["rssi"] = record.rssi;
+  auto readingsObject = out.createNestedObject("readings");
+  bool valid = state.flags & mis::VALID;
+  if (valid) { readingsObject["temperatureC"] = state.temperature / 100.0; readingsObject["humidityPct"] = state.humidity / 100.0; }
+  else { readingsObject["temperatureC"] = nullptr; readingsObject["humidityPct"] = nullptr; }
+  out["sensorValid"] = valid;
+  auto s = out.createNestedObject("state"); s["mode"] = (state.flags & mis::AUTO) ? "auto" : "manual";
+  s["output"] = (state.flags & mis::ON) ? "on" : "off";
+  auto settings = s.createNestedObject("settings"); settings["tempThresholdC"] = state.tempThreshold / 100.0; settings["humidityThresholdPct"] = state.humidThreshold / 100.0;
+  if (record.cmdId[0]) {
+    auto ack = s.createNestedObject("lastCmd"); ack["cmdId"] = record.cmdId;
+    ack["status"] = state.result == mis::APPLIED ? "applied" : "rejected";
+    if (state.result == mis::APPLIED) ack["error"] = nullptr; else ack["error"] = "node rejected command";
+  } else s["lastCmd"] = nullptr;
+}
+
+void startMqtt() {
+  static String uri = String("mqtts://") + AWS_IOT_ENDPOINT + ":8883";
+  static String statusTopic = topic("status");
+  static String will = String("{\"v\":1,\"kind\":\"status\",\"gatewayId\":\"") + GATEWAY_ID + "\",\"online\":false}";
+  // This config layout matches the pinned Arduino-ESP32 2.0.17 / IDF 4.4 core.
+  esp_mqtt_client_config_t config{};
+  config.uri = uri.c_str(); config.client_id = GATEWAY_ID;
+  config.cert_pem = AWS_ROOT_CA; config.client_cert_pem = AWS_DEVICE_CERT; config.client_key_pem = AWS_PRIVATE_KEY;
+  config.keepalive = 30; config.reconnect_timeout_ms = 5000;
+  config.buffer_size = 8192; config.out_buffer_size = 8192;
+  config.lwt_topic = statusTopic.c_str(); config.lwt_msg = will.c_str(); config.lwt_qos = 1; config.lwt_retain = 1;
+  mqtt = esp_mqtt_client_init(&config);
+  if (!mqtt) { Serial.println("MQTT allocation failed"); return; }
+  esp_mqtt_client_register_event(mqtt, MQTT_EVENT_ANY, mqttEvent, nullptr);
+  esp_mqtt_client_start(mqtt);
+}
+
+void setup() {
+  Serial.begin(115200);
+  snprintf(bootId, sizeof(bootId), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+  commandToken = esp_random();
+  readings = xQueueCreate(512, sizeof(Record)); // >21 min at 2 readings / 5 sec, no PSRAM required.
+  incoming = xQueueCreate(4, sizeof(CloudCommand)); acknowledgments = xQueueCreate(32, sizeof(int));
+  if (!readings || !incoming || !acknowledgments) { Serial.println("Queue allocation failed"); while (true) delay(1000); }
+  xTaskCreate(bleTask, "mis-ble", 10000, nullptr, 1, nullptr);
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  Serial.println("BLE acquisition started. Waiting for Wi-Fi and NTP before TLS.");
+}
+void loop() {
+  static uint32_t wifiAt = 0, statusAt = 0, diagnosticsAt = 0;
+  static Record batch[10]; static size_t batchCount = 0;
+  static int pendingId = -1;
+  static String payload, publishTopic;
+  static bool wasConnected = false;
+  uint64_t uptime = uptimeMs();
+  if (!bootEpoch && time(nullptr) > 1700000000) {
+    // gettimeofday resolves the first NTP offset to milliseconds, including cold-start buffered samples.
+    timeval tv; gettimeofday(&tv, nullptr);
+    bootEpoch = uint64_t(tv.tv_sec) * 1000 + tv.tv_usec / 1000 - uptime;
+    clockReady = true;
+    Serial.println("NTP synchronized");
+  }
+  if (WiFi.status() != WL_CONNECTED && uint32_t(millis() - wifiAt) > 10000) { wifiAt = millis(); WiFi.reconnect(); }
+  if (!mqtt && bootEpoch && WiFi.status() == WL_CONNECTED) startMqtt();
+  bool connected = cloudConnected.load();
+  if (uint32_t(millis() - diagnosticsAt) >= 5000) {
+    diagnosticsAt = millis();
+    Serial.printf("wifi=%d mqtt=%d queued=%u inFlight=%u dropped=%lu\n",
+      WiFi.status() == WL_CONNECTED, connected, unsigned(uxQueueMessagesWaiting(readings)),
+      unsigned(batchCount), (unsigned long)dropped.load());
+  }
+  if (connected && (!wasConnected || uint32_t(millis() - statusAt) >= 30000)) {
+    statusAt = millis();
+    StaticJsonDocument<384> status;
+    status["v"] = 1; status["kind"] = "status"; status["gatewayId"] = GATEWAY_ID; status["online"] = true;
+    status["ts"] = epochMs(); status["bufferedCount"] = uxQueueMessagesWaiting(readings) + batchCount;
+    status["droppedCount"] = dropped.load(); String body; serializeJson(status, body);
+    esp_mqtt_client_enqueue(mqtt, topic("status").c_str(), body.c_str(), body.length(), 1, true, true);
+  }
+  wasConnected = connected;
+  int ack;
+  while (xQueueReceive(acknowledgments, &ack, 0) == pdTRUE) {
+    if (ack == pendingId) { Serial.printf("Broker acknowledged %u reading(s)\n", unsigned(batchCount)); pendingId = -1; batchCount = 0; payload = ""; }
+  }
+  // Only one telemetry/recovery message in flight. Its records stay in batch until PUBACK.
+  if (connected && pendingId < 0) {
+    if (!batchCount && xQueueReceive(readings, &batch[0], 0) == pdTRUE) {
+      batchCount = 1;
+      bool recovery = batch[0].offline || uptime - batch[0].uptime > 15000;
+      if (recovery) while (batchCount < 10 && xQueueReceive(readings, &batch[batchCount], 0) == pdTRUE) batchCount++;
+      DynamicJsonDocument doc(12000);
+      doc["v"] = 1; doc["gatewayId"] = GATEWAY_ID;
+      String id = String(bootId) + "-" + String(++uploadNumber);
+      if (recovery) {
+        doc["kind"] = "recovery"; doc["batchId"] = id; doc["part"] = 1; doc["parts"] = 1;
+        doc["outageStart"] = bootEpoch + batch[0].uptime;
+        doc["outageEnd"] = epochMs(); doc["uploadedAt"] = epochMs(); doc["uploadUptimeMs"] = uptime;
+        doc["droppedCount"] = dropped.load(); auto records = doc.createNestedArray("records");
+        for (size_t i = 0; i < batchCount; ++i) writeRecord(records.createNestedObject(), batch[i]);
+        publishTopic = topic("recovery");
+      } else {
+        writeRecord(doc.as<JsonObject>(), batch[0]); doc["kind"] = "telemetry"; doc["msgId"] = id;
+        publishTopic = topic((String("nodes/") + nodeId(batch[0].packet[1] - 1) + "/telemetry").c_str());
+      }
+      payload = ""; serializeJson(doc, payload);
+    }
+    if (batchCount) {
+      pendingId = esp_mqtt_client_enqueue(mqtt, publishTopic.c_str(), payload.c_str(), payload.length(), 1, false, true);
+      if (pendingId < 0) Serial.println("MQTT enqueue failed; keeping readings for retry");
+    }
+  }
+  delay(20);
+}
