@@ -1,0 +1,256 @@
+"""Device read/control API. Trust claims only from the configured JWT authorizer."""
+import base64
+import json
+import os
+import re
+import time
+from decimal import Decimal
+
+_tables = None
+
+def tables():
+    global _tables
+    if _tables is None:
+        import boto3
+        ddb = boto3.resource('dynamodb')
+        _tables = (ddb.Table(os.environ['DEVICES_TABLE']), ddb.Table(os.environ['STATE_TABLE']))
+    return _tables
+
+
+def response(status, body):
+    return {'statusCode': status, 'headers': {'content-type': 'application/json', 'cache-control': 'no-store'},
+            'body': json.dumps(body, default=lambda v: int(v) if v == int(v) else float(v), allow_nan=False)}
+
+
+def owned(devices, device, sub):
+    item = devices.get_item(Key={'deviceId': device}, ConsistentRead=True).get('Item', {})
+    return item if item.get('ownerSub') == sub else None
+
+
+def public_device(item):
+    return {k: item[k] for k in ('deviceId', 'gatewayId', 'status', 'name') if k in item}
+
+
+def handler(event, context):
+    claims = event.get('requestContext', {}).get('authorizer', {}).get('jwt', {}).get('claims', {})
+    sub = claims.get('sub')
+    if (not isinstance(sub, str) or not sub or claims.get('token_use') != 'access'
+            or claims.get('client_id') != os.environ['CLIENT_ID']):
+        return response(401, {'error': 'Unauthorized'})
+    route = event.get('routeKey')
+    if route not in ('GET /devices', 'GET /devices/{deviceId}/state'):
+        return response(404, {'error': 'Not found'})
+    devices, states = tables()
+    try:
+        if route == 'GET /devices':
+            args = {'IndexName': 'ownerSub-index', 'KeyConditionExpression': 'ownerSub = :owner',
+                    'ExpressionAttributeValues': {':owner': sub}, 'Limit': 100}
+            token = (event.get('queryStringParameters') or {}).get('nextToken')
+            if token:
+                try:
+                    if len(token) > 2048:
+                        raise ValueError()
+                    key = json.loads(base64.b64decode(token, validate=True))
+                    if (not isinstance(key, dict) or set(key) != {'ownerSub', 'deviceId'}
+                            or key['ownerSub'] != sub or not isinstance(key['deviceId'], str)):
+                        raise ValueError()
+                    args['ExclusiveStartKey'] = key
+                except (ValueError, TypeError):
+                    return response(400, {'error': 'Invalid pagination token'})
+            page = devices.query(**args)
+            # GSI is eventually consistent: never authorize solely from its owner projection.
+            items = []
+            for candidate in page.get('Items', []):
+                item = owned(devices, candidate['deviceId'], sub)
+                if item:
+                    items.append(public_device(item))
+            next_key = page.get('LastEvaluatedKey')
+            next_token = base64.b64encode(json.dumps(next_key).encode()).decode() if next_key else None
+            return response(200, {'devices': items, 'nextToken': next_token})
+        device = (event.get('pathParameters') or {}).get('deviceId', '')
+        if not isinstance(device, str) or not re.fullmatch(r'node-[0-9]{2}', device):
+            return response(404, {'error': 'Not found'})
+        registry = owned(devices, device, sub)
+        if not registry:
+            return response(404, {'error': 'Not found'})
+        item = states.get_item(Key={'deviceId': device}, ConsistentRead=True).get('Item')
+        # Recheck ownership after the state read to narrow reassignment races.
+        if not owned(devices, device, sub):
+            return response(404, {'error': 'Not found'})
+        now = int(time.time() * 1000)
+        if not item:
+            return response(200, {'deviceId': device, 'sample': None, 'stale': True, 'reason': 'no_reading', 'serverTime': now})
+        sample = {k: item[k] for k in ('deviceId', 'gatewayId', 'ts', 'source', 'tsSource', 'readings', 'state', 'sensorValid', 'rssi') if k in item}
+        ts = item.get('ts')
+        valid_ts = isinstance(ts, (int, Decimal)) and not isinstance(ts, bool) and 0 < ts <= now + 60000
+        age = max(0, now - int(ts)) if valid_ts else None
+        reason = ('invalid_timestamp' if not valid_ts else 'gateway_mismatch' if item.get('gatewayId') != registry.get('gatewayId')
+                  else 'not_live' if item.get('source') != 'live' else 'old_reading' if age > 30000 else None)
+        return response(200, {'deviceId': device, 'sample': sample, 'stale': reason is not None,
+                              'reason': reason, 'ageMs': age, 'serverTime': now})
+    except Exception:
+        # Do not log request events, bearer tokens, user attributes or raw database errors.
+        print('Read API request failed')
+        return response(500, {'error': 'Unable to load device data'})
+
+# Commands use the same API authorizer, but are persisted before MQTT publication.
+def command_table():
+    import boto3
+    return boto3.resource('dynamodb').Table(os.environ['COMMANDS_TABLE'])
+
+
+def reserve_command(record):
+    import boto3
+    from boto3.dynamodb.types import TypeSerializer
+    serialize = TypeSerializer().serialize
+    boto3.client('dynamodb').transact_write_items(TransactItems=[
+        {'ConditionCheck': {'TableName': os.environ['DEVICES_TABLE'],
+            'Key': {'deviceId': {'S': record['deviceId']}},
+            'ConditionExpression': 'ownerSub = :owner AND gatewayId = :gateway',
+            'ExpressionAttributeValues': {':owner': {'S': record['ownerSub']}, ':gateway': {'S': record['gatewayId']}}}},
+        {'Put': {'TableName': os.environ['COMMANDS_TABLE'],
+            'Item': {k: serialize(v) for k, v in record.items()},
+            'ConditionExpression': 'attribute_not_exists(cmdId)'}}])
+
+
+def publish_command(record):
+    import boto3
+    from botocore.config import Config
+    # Do not automatically republish after an ambiguous network response.
+    client = boto3.client('iot-data', endpoint_url=os.environ['IOT_ENDPOINT'],
+                          config=Config(connect_timeout=3, read_timeout=3, retries={'total_max_attempts': 1}))
+    payload = {k: record[k] for k in ('cmdId', 'deviceId', 'gatewayId', 'action', 'issuedAt', 'expiresAt')}
+    payload.update(v=1, kind='command', issuedBy=record['ownerSub'], params=json.loads(record['paramsJson']))
+    client.publish(topic=f"mis/{record['gatewayId']}/nodes/{record['deviceId']}/cmd", qos=1,
+                   retain=False, payload=json.dumps(payload).encode())
+
+
+def parse_command(event):
+    import math
+    import uuid
+    raw = event.get('body') or ''
+    if len(raw) > 4096:
+        raise ValueError('Command body is too large')
+    if event.get('isBase64Encoded'):
+        raw = base64.b64decode(raw, validate=True).decode()
+    body = json.loads(raw)
+    if not isinstance(body, dict) or set(body) != {'requestId', 'action', 'params'}:
+        raise ValueError('Expected requestId, action and params only')
+    if str(uuid.UUID(body['requestId'])) != body['requestId']:
+        raise ValueError('requestId must be a canonical UUID')
+    action, params = body['action'], body['params']
+    if not isinstance(params, dict):
+        raise ValueError('Invalid command parameters')
+    if action == 'set_mode':
+        valid = set(params) == {'mode'} and params['mode'] in ('auto', 'manual')
+    elif action == 'set_output':
+        valid = set(params) == {'output'} and params['output'] in ('on', 'off')
+    elif action == 'set_settings':
+        valid = set(params) == {'tempThresholdC', 'humidityThresholdPct'}
+        for key, low, high in [('tempThresholdC', 10, 40), ('humidityThresholdPct', 10, 95)]:
+            value = params.get(key)
+            valid = valid and type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+    else:
+        valid = False
+    if not valid:
+        raise ValueError('Unsupported action or invalid parameters')
+    return body
+
+
+def command_view(record, states):
+    now = int(time.time() * 1000)
+    status = record['status']
+    if status not in ('applied', 'rejected'):
+        latest = states.get_item(Key={'deviceId': record['deviceId']}, ConsistentRead=True).get('Item', {})
+        ack = (latest.get('state') or {}).get('lastCmd') or {}
+        if (latest.get('source') == 'live' and latest.get('gatewayId') == record['gatewayId']
+                and record['issuedAt'] <= latest.get('ts', 0) <= now + 60000
+                and ack.get('cmdId') == record['cmdId'] and ack.get('status') in ('applied', 'rejected')):
+            status = ack['status']
+            command_table().update_item(Key={'cmdId':record['cmdId']},
+                UpdateExpression='SET #s = :s', ExpressionAttributeNames={'#s':'status'},
+                ExpressionAttributeValues={':s':status})
+        elif now >= record['expiresAt']:
+            status = 'unconfirmed'
+    return {k:record[k] for k in ('cmdId','deviceId','action','issuedAt','expiresAt')} | {'status':status}
+
+
+read_handler = handler
+
+def handler(event, context):
+    import uuid
+    route = event.get('routeKey', '')
+    if route not in ('POST /devices/{deviceId}/commands', 'GET /devices/{deviceId}/commands/{cmdId}'):
+        return read_handler(event, context)
+    claims = event.get('requestContext', {}).get('authorizer', {}).get('jwt', {}).get('claims', {})
+    owner = claims.get('sub')
+    if not isinstance(owner, str) or not owner or claims.get('token_use') != 'access' or claims.get('client_id') != os.environ['CLIENT_ID']:
+        return response(401, {'error':'Unauthorized'})
+    device = (event.get('pathParameters') or {}).get('deviceId', '')
+    if device not in ('node-01','node-02'):
+        return response(404, {'error':'Not found'})
+    try:
+        devices, states = tables()
+        registry = owned(devices, device, owner)
+        if not registry:
+            return response(404, {'error':'Not found'})
+        commands = command_table()
+        if route.startswith('GET '):
+            cmd_id = (event.get('pathParameters') or {}).get('cmdId', '')
+            if not isinstance(cmd_id,str) or len(cmd_id) != 36:
+                return response(404, {'error':'Not found'})
+            record = commands.get_item(Key={'cmdId':cmd_id}, ConsistentRead=True).get('Item')
+            if not record or record.get('ownerSub') != owner or record.get('deviceId') != device:
+                return response(404, {'error':'Not found'})
+            return response(200, command_view(record, states))
+        try:
+            body = parse_command(event)
+        except (ValueError, TypeError, AttributeError, UnicodeError):
+            return response(400, {'error':'Invalid command. Check action, parameters and request ID.'})
+        cmd_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"mis:{owner}:{device}:{body['requestId']}"))
+        params_json = json.dumps(body['params'], sort_keys=True, separators=(',', ':'))
+        def existing_response(record):
+            if record.get('ownerSub') != owner or record.get('deviceId') != device or record.get('action') != body['action'] or record.get('paramsJson') != params_json:
+                return response(409, {'error':'Request ID already used for another command'})
+            return response(200, command_view(record, states))
+        existing = commands.get_item(Key={'cmdId':cmd_id}, ConsistentRead=True).get('Item')
+        if existing:
+            return existing_response(existing)
+        gateway = registry.get('gatewayId')
+        if gateway not in ('gw-mock','gw-01'):
+            return response(409, {'error':'Device gateway is not configured for control'})
+        now = int(time.time() * 1000)
+        latest = states.get_item(Key={'deviceId':device}, ConsistentRead=True).get('Item', {})
+        ts = latest.get('ts', 0)
+        if (latest.get('gatewayId') != gateway or latest.get('source') != 'live'
+                or not isinstance(ts,(int,Decimal)) or not now-30000 <= ts <= now+5000):
+            return response(409, {'error':'Device readings are stale. Restore the gateway before sending commands.'})
+        record = {'cmdId':cmd_id,'deviceId':device,'gatewayId':gateway,'ownerSub':owner,
+                  'action':body['action'],'paramsJson':params_json,'issuedAt':now,'expiresAt':now+60000,'status':'pending'}
+        try:
+            reserve_command(record)
+        except Exception:
+            # A duplicate request or changed owner can cancel the transaction. Never publish on failure.
+            existing = commands.get_item(Key={'cmdId':cmd_id}, ConsistentRead=True).get('Item')
+            if existing:
+                return existing_response(existing)
+            return response(409, {'error':'Command was not reserved. Refresh device ownership and retry.'})
+        # Recheck after reservation; there is no cross-service atomic transaction with MQTT.
+        current = owned(devices, device, owner)
+        if not current or current.get('gatewayId') != gateway:
+            return response(409, {'error':'Device assignment changed. Command was not published.'})
+        try:
+            publish_command(record)
+            record['status'] = 'published'
+        except Exception:
+            record['status'] = 'delivery_unknown'
+        try:
+            commands.update_item(Key={'cmdId':cmd_id}, UpdateExpression='SET #s = :s',
+                ConditionExpression='#s = :pending', ExpressionAttributeNames={'#s':'status'},
+                ExpressionAttributeValues={':s':record['status'],':pending':'pending'})
+        except Exception:
+            pass  # Keep reserved record; never republish because a status update failed.
+        return response(202, command_view(record, states))
+    except Exception:
+        print('Command API request failed')
+        return response(500, {'error':'Command outcome could not be determined. Retry with the same request ID.'})

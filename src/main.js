@@ -8,6 +8,8 @@ import { createDeviceApi } from './device-api.js';
 import { mountLiveDashboard } from './components/live-dashboard.js';
 const deviceApi = createDeviceApi(getAuthSession);
 let disposeLive;
+const commandTracking = new Map();
+let accountWasSignedIn = false;
 const store = createDemoStore();
 const assistant = mountAssistant(store);
 const main = document.querySelector("#main-content");
@@ -76,7 +78,7 @@ function renderRoute(focus = false) {
   });
   const pages = {
     "/": renderHome,
-    "/dashboard": () => { disposeLive = mountLiveDashboard(main, deviceApi); },
+    "/dashboard": () => { disposeLive = mountLiveDashboard(main, deviceApi, commandTracking); },
     "/demo": renderDashboard,
     "/admin": renderSystem,
     "/references": renderResources,
@@ -298,7 +300,7 @@ function openSettings(id) {
 function renderSystem() {
   main.innerHTML = `<div class="container section-space">${pageHeader("HOW IT FITS TOGETHER", "One system. Independent nodes.", "Architecture and integration status for the Make It Smart project.")}
     <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP-WROOM-32<br>Command routing · Buffering</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
-    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings</td><td>AWS read-only dashboard; source and freshness shown</td></tr><tr><td>Device controls</td><td><span class="pill">SIMULATOR ONLY</span></td></tr><tr><td>Account access</td><td>Cognito sign-in connected</td></tr><tr><td>Device ownership</td><td>Enforced by read API</td></tr><tr><td>AWS commands</td><td>Command API pending</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
+    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings</td><td>AWS dashboard; source and freshness shown</td></tr><tr><td>Device controls</td><td><span class="pill">Authenticated commands; gateway acknowledgment</span></td></tr><tr><td>Account access</td><td>Cognito sign-in connected</td></tr><tr><td>Device ownership</td><td>Enforced by read API</td></tr><tr><td>AWS commands</td><td>Commands enabled after API stack update</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Read-only demo responses; LLM pending</td></tr></tbody></table></div></section>
     <section class="notice"><h3>Administration is not connected yet.</h3><p>Device registration, ownership, administrator roles, and recovery logs must be enforced and retrieved by the authenticated backend. This demo does not claim devices or display invented recovery results.</p></section></div>`;
 }
 function renderLogin() {
@@ -362,7 +364,9 @@ renderRoute();
 
 document.addEventListener('accountchange', (event) => {
   document.querySelector('.nav-login').textContent = event.detail.signedIn ? 'My account ↗' : 'Log in ↗';
-  if (route === '/dashboard') renderRoute();
+  if (!event.detail.signedIn) commandTracking.clear();
+  if (route === '/dashboard' && accountWasSignedIn !== event.detail.signedIn) renderRoute();
+  accountWasSignedIn = event.detail.signedIn;
 });
 window.addEventListener('focus', () => account.checkSession());
 account.checkSession();

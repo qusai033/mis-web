@@ -24,3 +24,10 @@ test('stale and invalid readings are explicit and untrusted values are escaped',
   assert.match(html,/STALE READING/);assert.match(html,/EC2 mock source/);assert.match(html,/23.6 °C/);assert.match(html,/Unavailable/);assert.equal(html.includes('<script>'),false);
   result.sample.sensorValid=false;assert.equal(readingCard({deviceId:'node-01'},result).includes('23.6'),false);
 });
+test('commands POST JSON with access token and caller request ID',async()=>{
+  let sent;
+  const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async(url,opts)=>{sent={url,opts};return {ok:true,json:async()=>({cmdId:'result',status:'published'})};});
+  const body={requestId:'stable-id',action:'set_output',params:{output:'on'}};
+  await api.command('node-01',body);
+  assert.equal(sent.opts.method,'POST');assert.equal(sent.opts.headers['Content-Type'],'application/json');assert.deepEqual(JSON.parse(sent.opts.body),body);assert.match(sent.url,/node-01\/commands$/);
+});
