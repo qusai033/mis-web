@@ -1,13 +1,14 @@
 export const API_URL = 'https://7uq96w2gx0.execute-api.us-east-2.amazonaws.com';
 export function createDeviceApi(getSession, request = fetch) {
-  async function get(path, signal) {
+  async function get(path, signal, body) {
     const session = await getSession();
     const token = session.tokens?.accessToken?.toString();
     if (!token) throw Object.assign(new Error('Please sign in to view your devices.'), {status:401});
-    const result = await request(`${API_URL}${path}`, {signal, cache:'no-store', headers:{Authorization:`Bearer ${token}`}});
+    const result = await request(`${API_URL}${path}`, {signal, cache:'no-store', method:body ? 'POST' : 'GET', headers:{Authorization:`Bearer ${token}`, ...(body ? {'Content-Type':'application/json'} : {})}, ...(body ? {body:JSON.stringify(body)} : {})});
     if (!result.ok) {
       const message = result.status === 401 ? 'Your session expired. Sign in again.' : result.status === 403 ? 'Access was denied. Please sign in again.' : result.status === 404 ? 'This device is no longer available to your account.' : 'Unable to load device data. Please retry.';
-      throw Object.assign(new Error(message), {status:result.status});
+      let detail; try { detail = await result.json(); } catch { /* use default */ }
+      throw Object.assign(new Error([400,409].includes(result.status) && typeof detail?.error === 'string' ? detail.error : message), {status:result.status});
     }
     return result.json();
   }
@@ -25,6 +26,8 @@ export function createDeviceApi(getSession, request = fetch) {
       } while (nextToken);
       return [...devices.values()];
     },
+    command(deviceId, body, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands`,signal,body); },
+    commandStatus(deviceId, cmdId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(cmdId)}`,signal); },
     state(deviceId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/state`, signal); },
   };
 }

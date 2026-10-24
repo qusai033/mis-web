@@ -1,0 +1,63 @@
+"""Generate a self-contained CloudFormation template; does not call AWS."""
+import json
+from pathlib import Path
+
+ref = lambda name: {'Ref': name}
+sub = lambda value: {'Fn::Sub': value}
+get = lambda name, field: {'Fn::GetAtt': [name, field]}
+
+def template():
+    resources = {
+        'Api': {'Type': 'AWS::ApiGatewayV2::Api', 'Properties': {
+            'Name': 'mis-read-api', 'ProtocolType': 'HTTP',
+            'CorsConfiguration': {'AllowOrigins': [ref('WebsiteOrigin')], 'AllowMethods': ['GET', 'POST', 'OPTIONS'],
+                                  'AllowHeaders': ['authorization', 'content-type'], 'MaxAge': 300}}},
+        'Authorizer': {'Type': 'AWS::ApiGatewayV2::Authorizer', 'Properties': {
+            'ApiId': ref('Api'), 'AuthorizerType': 'JWT', 'Name': 'CognitoAccessTokens',
+            'IdentitySource': ['$request.header.Authorization'],
+            'JwtConfiguration': {'Audience': [ref('ClientId')],
+                                 'Issuer': sub('https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolId}')}}},
+        'Role': {'Type': 'AWS::IAM::Role', 'Properties': {
+            'AssumeRolePolicyDocument': {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
+                'Principal': {'Service': 'lambda.amazonaws.com'}, 'Action': 'sts:AssumeRole'}]},
+            'Policies': [{'PolicyName': 'ReadAssignedDevices', 'PolicyDocument': {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem'], 'Resource': [sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_devices'), sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_device_state')]},
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': [sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_devices/index/ownerSub-index')]},
+                {'Effect': 'Allow', 'Action': ['logs:CreateLogStream','logs:PutLogEvents'], 'Resource': [get('Logs','Arn')]}
+            ]}}]}},
+        'Function': {'Type': 'AWS::Lambda::Function', 'Properties': {
+            'Runtime': 'python3.12', 'Handler': 'index.handler', 'Role': get('Role','Arn'), 'Timeout': 15, 'MemorySize': 128,
+            'Environment': {'Variables': {'DEVICES_TABLE':'mis_devices','STATE_TABLE':'mis_device_state','CLIENT_ID':ref('ClientId'),'COMMANDS_TABLE':'mis_commands','IOT_ENDPOINT':'https://a2ds20sjbhaenl-ats.iot.us-east-2.amazonaws.com'}},
+            'Code': {'ZipFile': Path(__file__).with_name('read_api.py').read_text()}}},
+        'Logs': {'Type': 'AWS::Logs::LogGroup', 'Properties': {'RetentionInDays': 14}},
+        'Integration': {'Type':'AWS::ApiGatewayV2::Integration','Properties': {'ApiId':ref('Api'),'IntegrationType':'AWS_PROXY',
+            'IntegrationUri':get('Function','Arn'),'PayloadFormatVersion':'2.0','TimeoutInMillis':20000}},
+        'Stage': {'Type':'AWS::ApiGatewayV2::Stage','Properties': {'ApiId':ref('Api'),'StageName':'$default','AutoDeploy':True,
+            'DefaultRouteSettings':{'ThrottlingBurstLimit':20,'ThrottlingRateLimit':10}}},
+        'Permission': {'Type':'AWS::Lambda::Permission','Properties': {'FunctionName':ref('Function'),'Action':'lambda:InvokeFunction',
+            'Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),
+            'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/devices*')}}
+    }
+    statements = resources['Role']['Properties']['Policies'][0]['PolicyDocument']['Statement']
+    statements.extend([
+        {'Effect':'Allow','Action':['dynamodb:GetItem','dynamodb:PutItem','dynamodb:UpdateItem'], 'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_commands')]},
+        {'Effect':'Allow','Action':['dynamodb:ConditionCheckItem'],'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_devices')]},
+        {'Effect':'Allow','Action':['iot:Publish'],'Resource':[sub('arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/mis/'+gateway+'/nodes/'+node+'/cmd') for gateway in ('gw-mock','gw-01') for node in ('node-01','node-02')]}
+    ])
+    resources['CommandPermission'] = {'Type':'AWS::Lambda::Permission','Properties':{'FunctionName':ref('Function'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/devices/*/commands')}}
+    resources['Function']['Properties']['LoggingConfig'] = {'LogGroup':ref('Logs')}
+    for name, route in [('DevicesRoute','GET /devices'),('StateRoute','GET /devices/{deviceId}/state'),('CommandRoute','POST /devices/{deviceId}/commands'),('CommandStatusRoute','GET /devices/{deviceId}/commands/{cmdId}')]:
+        resources[name] = {'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':route,
+            'Target':{'Fn::Join':['/', ['integrations',ref('Integration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),
+            'AuthorizationScopes':['aws.cognito.signin.user.admin']}}
+    return {'AWSTemplateFormatVersion':'2010-09-09','Description':'Ownership-checked Make It Smart device API',
+        'Parameters':{
+            'WebsiteOrigin':{'Type':'String','AllowedPattern':r'https://[a-zA-Z0-9.-]+','Description':'Exact website origin, no trailing slash'},
+            'UserPoolId':{'Type':'String','Default':'us-east-2_vIVsbw3Wy'},
+            'ClientId':{'Type':'String','Default':'1fno7cq38bkb7ruf28844afd3u'}},
+        'Resources':resources, 'Outputs':{'ApiUrl':{'Value':get('Api','ApiEndpoint')}}}
+
+if __name__ == '__main__':
+    path = Path(__file__).with_name('read-api.template.json')
+    path.write_text(json.dumps(template(), indent=2)+'\n')
+    print(path)

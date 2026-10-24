@@ -2233,3 +2233,13 @@ dialog footer {
 .live-warning { background:#fff1d6; color:#624000; border-radius:.5rem; padding:.75rem; }
 .live-device { overflow-wrap:anywhere; }
 @media(max-width:700px) { .live-grid {grid-template-columns:1fr;} }
+
+.device-controls { border-top:1px solid #dce3ee; margin-top:1rem; padding-top:1rem; }
+.device-controls fieldset { border:0; padding:0; margin:0; min-width:0; }
+.control-buttons { display:flex; gap:.5rem; flex-wrap:wrap; margin:.75rem 0; }
+.device-controls button { border:1px solid #a6b2c4; border-radius:.5rem; padding:.65rem .9rem; background:#f4f7fb; color:#0c234b; font:inherit; cursor:pointer; }
+.device-controls button:disabled { opacity:.5; cursor:not-allowed; }
+.threshold-form { display:grid; gap:.8rem; }
+.threshold-form label { display:grid; gap:.4rem; }
+.threshold-form input { width:100%; padding:.7rem; border:1px solid #a6b2c4; border-radius:.5rem; font:inherit; }
+.control-result { overflow-wrap:anywhere; }
