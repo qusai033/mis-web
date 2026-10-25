@@ -2243,3 +2243,19 @@ dialog footer {
 .threshold-form label { display:grid; gap:.4rem; }
 .threshold-form input { width:100%; padding:.7rem; border:1px solid #a6b2c4; border-radius:.5rem; font:inherit; }
 .control-result { overflow-wrap:anywhere; }
+
+/* Historical measurements retain their own refresh cycle and selection. */
+.history-panel { margin-top: 24px; padding: 24px; }
+.history-toolbar { display:flex; flex-wrap:wrap; gap:16px; align-items:end; }
+.history-toolbar label { display:grid; gap:6px; font-weight:600; }
+.history-toolbar select { padding:10px; border:1px solid #b7c8c3; border-radius:8px; background:white; color:#163d35; }
+.history-chart { margin:24px 0; }
+.history-chart svg { width:100%; height:auto; display:block; }
+.history-chart svg text { font-size:12px; fill:#475467; }
+.history-axis { display:flex; justify-content:space-between; gap:16px; font-size:12px; color:#475467; }
+.history-legend { color:#147d74; font-weight:600; }
+.history-legend span { color:#b45309; }
+.history-table { overflow:auto; max-height:360px; }
+.history-table table { width:100%; border-collapse:collapse; font-size:13px; }
+.history-table th, .history-table td { padding:8px; text-align:left; border-bottom:1px solid #dce6e2; white-space:nowrap; }
+.history-panel summary { cursor:pointer; margin:16px 0; }

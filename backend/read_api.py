@@ -38,7 +38,7 @@ def handler(event, context):
             or claims.get('client_id') != os.environ['CLIENT_ID']):
         return response(401, {'error': 'Unauthorized'})
     route = event.get('routeKey')
-    if route not in ('GET /devices', 'GET /devices/{deviceId}/state'):
+    if route not in ('GET /devices', 'GET /devices/{deviceId}/state', 'GET /devices/{deviceId}/history'):
         return response(404, {'error': 'Not found'})
     devices, states = tables()
     try:
@@ -73,6 +73,8 @@ def handler(event, context):
         registry = owned(devices, device, sub)
         if not registry:
             return response(404, {'error': 'Not found'})
+        if route == 'GET /devices/{deviceId}/history':
+            return history_response(event, devices, device, sub)
         item = states.get_item(Key={'deviceId': device}, ConsistentRead=True).get('Item')
         # Recheck ownership after the state read to narrow reassignment races.
         if not owned(devices, device, sub):
@@ -254,3 +256,31 @@ def handler(event, context):
     except Exception:
         print('Command API request failed')
         return response(500, {'error':'Command outcome could not be determined. Retry with the same request ID.'})
+
+
+def telemetry_table():
+    import boto3
+    return boto3.resource('dynamodb').Table(os.environ['TELEMETRY_TABLE'])
+
+
+def history_response(event, devices, device, owner):
+    """One bounded query; never scan or silently present a partial window as complete."""
+    params = event.get('queryStringParameters') or {}
+    hours = params.get('hours', '1')
+    if set(params) - {'hours'} or hours not in ('1', '6', '24'):
+        return response(400, {'error': 'hours must be 1, 6 or 24'})
+    end = int(time.time() * 1000)
+    start = end - int(hours) * 3600000
+    page = telemetry_table().query(
+        KeyConditionExpression='deviceId = :device AND #ts BETWEEN :start AND :end',
+        ExpressionAttributeNames={'#ts': 'ts', '#source': 'source'},
+        ExpressionAttributeValues={':device': device, ':start': start, ':end': end},
+        ProjectionExpression='deviceId, #ts, gatewayId, readings, #source, sensorValid',
+        ScanIndexForward=False, Limit=1000, ConsistentRead=True)
+    # Check again after reading, before returning any historical data.
+    if not owned(devices, device, owner):
+        return response(404, {'error': 'Not found'})
+    points = sorted(page.get('Items', []), key=lambda item: item['ts'])
+    return response(200, {'deviceId': device, 'start': start, 'end': end,
+                          'points': points, 'truncated': bool(page.get('LastEvaluatedKey')),
+                          'limit': 1000})

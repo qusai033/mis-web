@@ -26,6 +26,7 @@ export function createDeviceApi(getSession, request = fetch) {
       } while (nextToken);
       return [...devices.values()];
     },
+    history(deviceId, hours, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/history?hours=${encodeURIComponent(hours)}`, signal); },
     command(deviceId, body, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands`,signal,body); },
     commandStatus(deviceId, cmdId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(cmdId)}`,signal); },
     state(deviceId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/state`, signal); },

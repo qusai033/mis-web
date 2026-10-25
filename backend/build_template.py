@@ -27,7 +27,7 @@ def template():
             ]}}]}},
         'Function': {'Type': 'AWS::Lambda::Function', 'Properties': {
             'Runtime': 'python3.12', 'Handler': 'index.handler', 'Role': get('Role','Arn'), 'Timeout': 15, 'MemorySize': 128,
-            'Environment': {'Variables': {'DEVICES_TABLE':'mis_devices','STATE_TABLE':'mis_device_state','CLIENT_ID':ref('ClientId'),'COMMANDS_TABLE':'mis_commands','IOT_ENDPOINT':'https://a2ds20sjbhaenl-ats.iot.us-east-2.amazonaws.com'}},
+            'Environment': {'Variables': {'DEVICES_TABLE':'mis_devices','TELEMETRY_TABLE':'mis_telemetry','STATE_TABLE':'mis_device_state','CLIENT_ID':ref('ClientId'),'COMMANDS_TABLE':'mis_commands','IOT_ENDPOINT':'https://a2ds20sjbhaenl-ats.iot.us-east-2.amazonaws.com'}},
             'Code': {'ZipFile': Path(__file__).with_name('read_api.py').read_text()}}},
         'Logs': {'Type': 'AWS::Logs::LogGroup', 'Properties': {'RetentionInDays': 14}},
         'Integration': {'Type':'AWS::ApiGatewayV2::Integration','Properties': {'ApiId':ref('Api'),'IntegrationType':'AWS_PROXY',
@@ -40,13 +40,14 @@ def template():
     }
     statements = resources['Role']['Properties']['Policies'][0]['PolicyDocument']['Statement']
     statements.extend([
+        {'Effect':'Allow','Action':['dynamodb:Query'],'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_telemetry')]},
         {'Effect':'Allow','Action':['dynamodb:GetItem','dynamodb:PutItem','dynamodb:UpdateItem'], 'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_commands')]},
         {'Effect':'Allow','Action':['dynamodb:ConditionCheckItem'],'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_devices')]},
         {'Effect':'Allow','Action':['iot:Publish'],'Resource':[sub('arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/mis/'+gateway+'/nodes/'+node+'/cmd') for gateway in ('gw-mock','gw-01') for node in ('node-01','node-02')]}
     ])
     resources['CommandPermission'] = {'Type':'AWS::Lambda::Permission','Properties':{'FunctionName':ref('Function'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/devices/*/commands')}}
     resources['Function']['Properties']['LoggingConfig'] = {'LogGroup':ref('Logs')}
-    for name, route in [('DevicesRoute','GET /devices'),('StateRoute','GET /devices/{deviceId}/state'),('CommandRoute','POST /devices/{deviceId}/commands'),('CommandStatusRoute','GET /devices/{deviceId}/commands/{cmdId}')]:
+    for name, route in [('HistoryRoute','GET /devices/{deviceId}/history'),('DevicesRoute','GET /devices'),('StateRoute','GET /devices/{deviceId}/state'),('CommandRoute','POST /devices/{deviceId}/commands'),('CommandStatusRoute','GET /devices/{deviceId}/commands/{cmdId}')]:
         resources[name] = {'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':route,
             'Target':{'Fn::Join':['/', ['integrations',ref('Integration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),
             'AuthorizationScopes':['aws.cognito.signin.user.admin']}}
