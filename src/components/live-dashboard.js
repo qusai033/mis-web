@@ -1,3 +1,4 @@
+import { mountHistory } from './history.js';
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = (value,unit) => typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}${unit}` : 'Unavailable';
 export function readingCard(device, result, pending) {
@@ -21,8 +22,8 @@ export function readingCard(device, result, pending) {
 }
 export function mountLiveDashboard(root, api, pending = new Map()) {
   let disposed=false, busy=false, controller, timer;
-  let submitting = false;
-  root.innerHTML=`<div class="container dashboard-container"><div class="page-header"><p class="eyebrow dark-eyebrow">YOUR ASSIGNED DEVICES</p><h1>Device dashboard</h1><p>Readings retrieved from AWS. Source and measurement time are shown for each device.</p></div><div class="live-toolbar"><button class="button button-primary" id="reload-live">Refresh readings</button><a href="#/demo">Open simulator ↗</a></div><p id="live-status" role="status" aria-live="polite"></p><div id="live-cards" class="live-grid"></div><p class="meta">Checks readings every 15 seconds and pending commands more frequently while visible. The floating assistant still uses demo data.</p></div>`;
+  let submitting = false, historyCleanup, historyKey='';
+  root.innerHTML=`<div class="container dashboard-container"><div class="page-header"><p class="eyebrow dark-eyebrow">YOUR ASSIGNED DEVICES</p><h1>Device dashboard</h1><p>Readings retrieved from AWS. Source and measurement time are shown for each device.</p></div><div class="live-toolbar"><button class="button button-primary" id="reload-live">Refresh readings</button><a href="#/demo">Open simulator ↗</a></div><p id="live-status" role="status" aria-live="polite"></p><div id="live-cards" class="live-grid"></div><div id="live-history"></div><p class="meta">Checks readings every 15 seconds and pending commands more frequently while visible. The floating assistant still uses demo data.</p></div>`;
   const cards=root.querySelector('#live-cards'), status=root.querySelector('#live-status'), button=root.querySelector('#reload-live');
   async function load() {
     if (disposed || busy || submitting) return;
@@ -50,10 +51,15 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
       for (const id of pending.keys()) if (!devices.some(d=>d.deviceId===id)) pending.delete(id);
       cards.innerHTML=devices.map((d,i)=>readingCard(d,results[i],pending.get(d.deviceId))).join('');
       bindControls();
+      const key=JSON.stringify(devices.map(d=>[d.deviceId,d.gatewayId]));
+      if(key!==historyKey){
+        historyCleanup?.();historyCleanup=null;historyKey=key;
+        if(devices.length && api.history)historyCleanup=mountHistory(root.querySelector('#live-history'),api,devices);
+      }
       status.textContent=devices.length ? `Checked AWS at ${new Date().toLocaleTimeString()}. Measurement times are shown below.` : 'No devices are assigned to this account yet.';
     } catch(e) {
       if(disposed || e.name==='AbortError')return;
-      cards.replaceChildren();
+      cards.replaceChildren();historyCleanup?.();historyCleanup=null;historyKey='';
       status.textContent=e.message === 'Failed to fetch' ? 'Could not reach the API. Check your connection or the allowed website origin (CORS).' : e.message;
       if([401,403].includes(e.status)) {
         const link=document.createElement('a');link.href='#/login';link.textContent=' Sign in';status.append(link);
@@ -92,5 +98,5 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
   function reload(){clearTimeout(timer);load();}
   button.addEventListener('click',reload);
   load();
-  return ()=>{disposed=true;clearTimeout(timer);controller?.abort();};
+  return ()=>{disposed=true;clearTimeout(timer);controller?.abort();historyCleanup?.();};
 }
