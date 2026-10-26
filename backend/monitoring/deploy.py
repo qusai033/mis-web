@@ -31,14 +31,20 @@ def discover():
     return {'StateFunction':state,'RecoveryFunction':recovery['FunctionName'],'ApiFunction':api,'ApiId':api_id,'FailureQueueName':queue_arn.rsplit(':',1)[1]}
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--deploy',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--deploy',action='store_true');parser.add_argument('--reuse-email',action='store_true');args=parser.parse_args()
     parameters=discover();print(json.dumps(parameters,indent=2))
     if not args.deploy:
         print('Read-only discovery complete. Use --deploy to create/update mis-monitoring and subscribe your chosen email.');return
-    email=input('Email address you control for AWS alerts: ').strip()
+    if args.reuse_email:
+        stack=aws('cloudformation','describe-stacks','--stack-name','mis-monitoring')['Stacks'][0]
+        email=next(p['ParameterValue'] for p in stack['Parameters'] if p['ParameterKey']=='AlertEmail')
+        print('Reusing the existing monitoring email subscription.')
+    else:
+        email=input('Email address you control for AWS alerts: ').strip()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):raise SystemExit('Invalid email address; nothing deployed')
     parameters['AlertEmail']=email
-    subprocess.run(['aws','cloudformation','deploy','--stack-name','mis-monitoring','--template-file',str(Path(__file__).with_name('template.json')),'--parameter-overrides',*[f'{k}={v}' for k,v in parameters.items()],'--region',REGION,'--no-cli-pager'],check=True)
+    subprocess.run(['aws','cloudformation','deploy','--stack-name','mis-monitoring','--template-file',str(Path(__file__).with_name('template.json')),'--parameter-overrides',*[f'{k}={v}' for k,v in parameters.items()],'--capabilities','CAPABILITY_IAM','--region',REGION,'--no-cli-pager'],check=True)
     print('Confirm the AWS SNS subscription email. Alarm creation alone does not verify email delivery.')
 
 if __name__=='__main__':main()
+

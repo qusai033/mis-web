@@ -481,6 +481,324 @@
           }
         ]
       }
+    },
+    "FreshnessLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 14
+      }
+    },
+    "FreshnessRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadFreshnessPublishMetrics",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_devices"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_device_state"
+                    }
+                  ],
+                  "Condition": {
+                    "ForAllValues:StringEquals": {
+                      "dynamodb:LeadingKeys": [
+                        "node-01",
+                        "node-02"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudwatch:PutMetricData"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "cloudwatch:namespace": "MIS/Freshness"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "FreshnessLogs",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "FreshnessFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Timeout": 20,
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "FreshnessRole",
+            "Arn"
+          ]
+        },
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "FreshnessLogs"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "MONITOR_NAME": {
+              "Ref": "AWS::StackName"
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Read-only node freshness monitor. The scheduled event never supplies device IDs.\"\"\"\nimport json\nimport os\nimport time\nfrom decimal import Decimal\n\nNODES=('node-01','node-02')\nTHRESHOLD_MS=300000\n\n\ndef classify(registry, sample, now):\n    gateway=registry.get('gatewayId')\n    if not isinstance(gateway,str) or not gateway:\n        return {'stale':1,'reason':'no_assigned_gateway'}\n    if not sample:\n        return {'stale':1,'reason':'no_reading'}\n    if sample.get('gatewayId')!=gateway:\n        return {'stale':1,'reason':'gateway_mismatch'}\n    if sample.get('source')!='live':\n        return {'stale':1,'reason':'not_live'}\n    ts=sample.get('ts')\n    if (isinstance(ts,bool) or not isinstance(ts,(int,Decimal))\n            or (isinstance(ts,Decimal) and (not ts.is_finite() or ts!=ts.to_integral_value()))\n            or ts<=0 or ts>now+60000):\n        return {'stale':1,'reason':'invalid_timestamp'}\n    age=max(0,now-int(ts))\n    return {'stale':int(age>THRESHOLD_MS),'reason':'old_reading' if age>THRESHOLD_MS else 'fresh','ageSeconds':age//1000}\n\n\ndef clients():\n    import boto3\n    ddb=boto3.resource('dynamodb')\n    return ddb.Table('mis_devices'),ddb.Table('mis_device_state'),boto3.client('cloudwatch')\n\n\ndef handler(event, context):\n    registry,states,cw=clients()\n    results={}\n    # Strong reads: a previous gateway's fresh row must not mask a reassignment.\n    for device in NODES:\n        assignment=registry.get_item(Key={'deviceId':device},ConsistentRead=True).get('Item',{})\n        sample=states.get_item(Key={'deviceId':device},ConsistentRead=True).get('Item',{})\n        results[device]=classify(assignment,sample,int(time.time()*1000))\n    dimension={'Name':'Monitor','Value':os.environ['MONITOR_NAME']}\n    metrics=[{'MetricName':'NodeStale','Dimensions':[dimension,{'Name':'DeviceId','Value':device}],\n              'Value':result['stale'],'Unit':'Count'} for device,result in results.items()]\n    metrics.append({'MetricName':'CheckSucceeded','Dimensions':[dimension],'Value':1,'Unit':'Count'})\n    # No heartbeat is emitted on any failed read. A failed metric publish raises too.\n    cw.put_metric_data(Namespace='MIS/Freshness',MetricData=metrics)\n    print(json.dumps({'nodes':results,'status':'checked'}))\n    return {'nodes':results,'thresholdSeconds':THRESHOLD_MS//1000}\n"
+        }
+      }
+    },
+    "FreshnessSchedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "ScheduleExpression": "rate(1 minute)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Id": "CheckNodes",
+            "Arn": {
+              "Fn::GetAtt": [
+                "FreshnessFunction",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 60,
+              "MaximumRetryAttempts": 0
+            }
+          }
+        ]
+      }
+    },
+    "FreshnessPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "FreshnessFunction"
+        },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        },
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "FreshnessSchedule",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "FreshnessInvokeConfig": {
+      "Type": "AWS::Lambda::EventInvokeConfig",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "FreshnessFunction"
+        },
+        "Qualifier": "$LATEST",
+        "MaximumRetryAttempts": 0,
+        "MaximumEventAgeInSeconds": 60
+      }
+    },
+    "Node01Stale": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-Node01Stale"
+        },
+        "AlarmDescription": "node-01: live measurement is over five minutes old, missing, invalid or from a different gateway. Inspect freshness logs; sensor/network/root cause is not determined.",
+        "Namespace": "MIS/Freshness",
+        "MetricName": "NodeStale",
+        "Dimensions": [
+          {
+            "Name": "Monitor",
+            "Value": {
+              "Ref": "AWS::StackName"
+            }
+          },
+          {
+            "Name": "DeviceId",
+            "Value": "node-01"
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "missing",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "Node02Stale": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-Node02Stale"
+        },
+        "AlarmDescription": "node-02: live measurement is over five minutes old, missing, invalid or from a different gateway. Inspect freshness logs; sensor/network/root cause is not determined.",
+        "Namespace": "MIS/Freshness",
+        "MetricName": "NodeStale",
+        "Dimensions": [
+          {
+            "Name": "Monitor",
+            "Value": {
+              "Ref": "AWS::StackName"
+            }
+          },
+          {
+            "Name": "DeviceId",
+            "Value": "node-02"
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "missing",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "FreshnessCheckMissing": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-FreshnessCheckMissing"
+        },
+        "AlarmDescription": "Freshness checker is not publishing success metrics. Node status is unknown; inspect schedule, permissions and Lambda logs.",
+        "Namespace": "MIS/Freshness",
+        "MetricName": "CheckSucceeded",
+        "Dimensions": [
+          {
+            "Name": "Monitor",
+            "Value": {
+              "Ref": "AWS::StackName"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 3,
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold",
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "FreshnessErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-FreshnessErrors"
+        },
+        "AlarmDescription": "Freshness checker failed; inspect its logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "FreshnessFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
     }
   },
   "Outputs": {
@@ -492,6 +810,16 @@
     "NotificationTestAlarm": {
       "Value": {
         "Ref": "NotificationTest"
+      }
+    },
+    "FreshnessFunctionName": {
+      "Value": {
+        "Ref": "FreshnessFunction"
+      }
+    },
+    "FreshnessLogGroup": {
+      "Value": {
+        "Ref": "FreshnessLogs"
       }
     }
   }
