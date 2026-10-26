@@ -1,0 +1,498 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "MIS monitoring and email alerts; production resources unchanged",
+  "Parameters": {
+    "StateFunction": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "RecoveryFunction": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "ApiFunction": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "FailureQueueName": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "ApiId": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "AlertEmail": {
+      "Type": "String",
+      "AllowedPattern": "[^\\s@]+@[^\\s@]+\\.[^\\s@]+",
+      "Description": "Address you control; confirm the SNS email subscription"
+    }
+  },
+  "Resources": {
+    "Alerts": {
+      "Type": "AWS::SNS::Topic"
+    },
+    "Email": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "TopicArn": {
+          "Ref": "Alerts"
+        },
+        "Protocol": "email",
+        "Endpoint": {
+          "Ref": "AlertEmail"
+        }
+      }
+    },
+    "TopicPolicy": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "Properties": {
+        "Topics": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CloudWatchAlarms",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com"
+              },
+              "Action": "sns:Publish",
+              "Resource": {
+                "Ref": "Alerts"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "StateErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-StateErrors"
+        },
+        "AlarmDescription": "Unhandled Lambda execution failure; inspect function logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "StateFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "StateThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-StateThrottles"
+        },
+        "AlarmDescription": "Lambda invocation throttled; inspect concurrency and retries.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "StateFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "RecoveryErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-RecoveryErrors"
+        },
+        "AlarmDescription": "Unhandled Lambda execution failure; inspect function logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "RecoveryFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "RecoveryThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-RecoveryThrottles"
+        },
+        "AlarmDescription": "Lambda invocation throttled; inspect concurrency and retries.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "RecoveryFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "ApiErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-ApiErrors"
+        },
+        "AlarmDescription": "Unhandled Lambda execution failure; inspect function logs.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ApiFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "ApiThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-ApiThrottles"
+        },
+        "AlarmDescription": "Lambda invocation throttled; inspect concurrency and retries.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ApiFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "StateDestinationDeliveryFailures": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-StateDestinationDeliveryFailures"
+        },
+        "AlarmDescription": "State-writer async delivery failure or dropped event; inspect function logs and failure destination.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "DestinationDeliveryFailures",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "StateFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "StateAsyncEventsDropped": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-StateAsyncEventsDropped"
+        },
+        "AlarmDescription": "State-writer async delivery failure or dropped event; inspect function logs and failure destination.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "AsyncEventsDropped",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "StateFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "StateFailureQueue": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-StateFailureQueue"
+        },
+        "AlarmDescription": "Unprocessed failed state events. Inspect queue records before retrying; do not purge as a fix.",
+        "Namespace": "AWS/SQS",
+        "MetricName": "ApproximateNumberOfMessagesVisible",
+        "Dimensions": [
+          {
+            "Name": "QueueName",
+            "Value": {
+              "Ref": "FailureQueueName"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "ApiServerErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-ApiServerErrors"
+        },
+        "AlarmDescription": "HTTP API server error, including handled Lambda 500 responses; inspect API Lambda logs.",
+        "Namespace": "AWS/ApiGateway",
+        "MetricName": "5xx",
+        "Dimensions": [
+          {
+            "Name": "ApiId",
+            "Value": {
+              "Ref": "ApiId"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "NotificationTest": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "TopicPolicy",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-NotificationTest"
+        },
+        "AlarmDescription": "TEST ONLY: notification-path test; no production component was failed.",
+        "Namespace": "MIS/MonitoringTest",
+        "MetricName": "TestOnly",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "AlertsTopicArn": {
+      "Value": {
+        "Ref": "Alerts"
+      }
+    },
+    "NotificationTestAlarm": {
+      "Value": {
+        "Ref": "NotificationTest"
+      }
+    }
+  }
+}
