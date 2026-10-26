@@ -10,11 +10,11 @@ build=load('build_template.py','monitor_build')
 class MonitoringTests(unittest.TestCase):
     def setUp(self):self.t=build.template();self.r=self.t['Resources']
     def test_no_production_resources_or_compute_actions(self):
-        self.assertEqual({r['Type'] for r in self.r.values()},{'AWS::SNS::Topic','AWS::SNS::TopicPolicy','AWS::SNS::Subscription','AWS::CloudWatch::Alarm'})
+        self.assertEqual({r['Type'] for r in self.r.values()},{'AWS::SNS::Topic','AWS::SNS::TopicPolicy','AWS::SNS::Subscription','AWS::CloudWatch::Alarm','AWS::Logs::LogGroup','AWS::IAM::Role','AWS::Lambda::Function','AWS::Lambda::Permission','AWS::Lambda::EventInvokeConfig','AWS::Events::Rule'})
         alarms=[r['Properties'] for r in self.r.values() if r['Type']=='AWS::CloudWatch::Alarm']
-        self.assertEqual(len(alarms),11)
+        self.assertEqual(len(alarms),15)
         for a in alarms:
-            self.assertEqual(a['AlarmActions'],[{'Ref':'Alerts'}]);self.assertEqual(a['TreatMissingData'],'notBreaching')
+            self.assertEqual(a['AlarmActions'],[{'Ref':'Alerts'}]);self.assertIn(a['TreatMissingData'],('notBreaching','missing','breaching'))
     def test_dimensions_and_statistics(self):
         self.assertEqual(self.r['ApiServerErrors']['Properties']['Dimensions'],[{'Name':'ApiId','Value':{'Ref':'ApiId'}}])
         self.assertEqual(self.r['ApiServerErrors']['Properties']['MetricName'],'5xx')
@@ -52,3 +52,4 @@ class DeploymentTests(unittest.TestCase):
             params=deploy.discover()
         self.assertEqual(params['StateFunction'],'state-actual');self.assertEqual(params['ApiFunction'],'api-actual');self.assertEqual(params['FailureQueueName'],'actual-queue')
         self.assertEqual(physical.call_count,4)
+

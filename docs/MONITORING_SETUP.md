@@ -4,17 +4,18 @@ This adds a separate mis-monitoring CloudFormation stack. It does not edit the I
 
 ## Coverage
 
-Eleven standard-resolution alarms:
+Fifteen standard-resolution alarms:
 
 - Errors and Throttles for the state writer, recovery ingest and dashboard API Lambdas (6).
 - DestinationDeliveryFailures and AsyncEventsDropped for the state writer (2).
 - ApproximateNumberOfMessagesVisible on the state-writer failure queue (1).
 - HTTP API 5xx responses, including caught errors returned as HTTP 500 (1).
 - A dedicated NotificationTest alarm on an unused custom metric (1).
+- Stale readings for node-01/node-02, missing freshness checks, and freshness Lambda errors (4). See FRESHNESS_SETUP.md for timing and testing.
 
-Each alarm triggers for at least one event in one 60-second period. The queue uses Maximum; counters use Sum. Missing data is not breaching, since no requests/recovery uploads can be normal. Alarm and recovery transitions notify the topic, not every individual event. CloudWatch/SNS delivery is not instantaneous. Standard AWS alarm/SNS charges may apply.
+Failure counters trigger for at least one event in one 60-second period. Freshness alarm settings are described in FRESHNESS_SETUP.md. The queue uses Maximum; counters use Sum. For failure counters, missing data is not breaching, since no requests/recovery uploads can be normal. The checker heartbeat instead treats missing data as breaching. Alarm and recovery transitions notify the topic, not every individual event. CloudWatch/SNS delivery is not instantaneous. Standard AWS alarm/SNS charges may apply.
 
-These alarms do NOT detect a silent offline gateway or prove telemetry freshness. An empty queue also does not prove success; queue metrics are approximate, and delivery failures have their own alarm. Inspect alarms, logs and latest timestamps together. A future heartbeat monitor can cover absence of new readings. Notifications cover only the state-writer destination, not a recovery destination that has not been configured.
+The freshness extension now detects old or missing live state for nodes 01/02, but does not diagnose whether the cause is the sensor, gateway, network or cloud ingestion. An empty queue does not prove success; queue metrics are approximate, and delivery failures have their own alarm. Inspect alarms, logs and latest timestamps together. Queue notifications cover only the state-writer destination, not a recovery destination that has not been configured.
 
 ## Deploy in CloudShell
 
@@ -28,7 +29,7 @@ python3 backend/monitoring/deploy.py
 
 The first command discovers the actual function names, API ID and queue from mis-live-state and mis-read-api and verifies mis-recovery-ingest exists and is active. It is read-only. It fails if the expected existing resources are not ready.
 
-Then:
+Then (for an existing confirmed subscription use `--deploy --reuse-email`):
 
 ```bash
 python3 backend/monitoring/deploy.py --deploy
@@ -96,9 +97,10 @@ The original recovery Lambda can return accepted/rejected counts without raising
 
 Local template tests and validation are run before publishing. Live alarm creation, email confirmation and delivery testing remain operator steps. No AWS changes were made during code preparation.
 
-Deleting only mis-monitoring removes these alarms/topic/subscription without modifying ingestion or the website. Do not delete the mis-live-state or mis-read-api stacks as part of monitoring cleanup.
+Deleting only mis-monitoring removes these alarms/topic/subscription and the freshness checker/schedule without modifying ingestion or the website. Do not delete the mis-live-state or mis-read-api stacks as part of monitoring cleanup.
 
 References:
 - https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html
 - https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html
 - https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-metrics.html
+
