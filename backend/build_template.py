@@ -53,6 +53,23 @@ def template():
         resources[name] = {'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':route,
             'Target':{'Fn::Join':['/', ['integrations',ref('Integration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),
             'AuthorizationScopes':['aws.cognito.signin.user.admin']}}
+    resources.update({
+        'AssistantLogs':{'Type':'AWS::Logs::LogGroup','Properties':{'RetentionInDays':14}},
+        'AssistantRole':{'Type':'AWS::IAM::Role','Properties':{
+            'AssumeRolePolicyDocument':{'Version':'2012-10-17','Statement':[{'Effect':'Allow','Principal':{'Service':'lambda.amazonaws.com'},'Action':'sts:AssumeRole'}]},
+            'Policies':[{'PolicyName':'ReadDevicesAndInvokeModel','PolicyDocument':{'Version':'2012-10-17','Statement':[
+                {'Effect':'Allow','Action':['dynamodb:GetItem'],'Resource':[sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/'+t) for t in ('mis_devices','mis_device_state')], 'Condition':{'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['node-01','node-02']}}},
+                {'Effect':'Allow','Action':['bedrock:InvokeModel'],'Resource':sub('arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0')},
+                {'Effect':'Allow','Action':['logs:CreateLogStream','logs:PutLogEvents'],'Resource':get('AssistantLogs','Arn')}
+            ]}}]}},
+        'AssistantFunction':{'Type':'AWS::Lambda::Function','Properties':{'Runtime':'python3.12','Handler':'index.handler','Timeout':28,'MemorySize':256,
+            'Role':get('AssistantRole','Arn'),'LoggingConfig':{'LogGroup':ref('AssistantLogs')},'Environment':{'Variables':{'CLIENT_ID':ref('ClientId')}},
+            'Code':{'ZipFile':Path(__file__).with_name('assistant.py').read_text()}}},
+        'AssistantIntegration':{'Type':'AWS::ApiGatewayV2::Integration','Properties':{'ApiId':ref('Api'),'IntegrationType':'AWS_PROXY','IntegrationUri':get('AssistantFunction','Arn'),'PayloadFormatVersion':'2.0','TimeoutInMillis':29000}},
+        'AssistantRoute':{'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':'POST /assistant','Target':{'Fn::Join':['/',['integrations',ref('AssistantIntegration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),'AuthorizationScopes':['aws.cognito.signin.user.admin']}},
+        'AssistantPermission':{'Type':'AWS::Lambda::Permission','Properties':{'FunctionName':ref('AssistantFunction'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/assistant')}}
+    })
+    resources['Stage']['Properties']['RouteSettings']={'POST /assistant':{'ThrottlingBurstLimit':2,'ThrottlingRateLimit':0.2}}
     return {'AWSTemplateFormatVersion':'2010-09-09','Description':'Ownership-checked Make It Smart device API',
         'Parameters':{
             'WebsiteOrigin':{'Type':'String','AllowedPattern':r'https://[a-zA-Z0-9.-]+','Description':'Exact website origin, no trailing slash'},
@@ -64,4 +81,5 @@ if __name__ == '__main__':
     path = Path(__file__).with_name('read-api.template.json')
     path.write_text(json.dumps(template(), indent=2)+'\n')
     print(path)
+
 

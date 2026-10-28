@@ -24,3 +24,10 @@ Registration example (illustrative code, not a usable secret):
 Errors: 400 invalid input; 401 missing/invalid session; authorizer may return 403; 404 unavailable/unowned device or command; 409 registration unavailable or command conflict/stale device; 500 service failure. Registration 409 does not reveal whether a node exists, belongs to someone else or has an expired code. For an uncertain registration outcome refresh devices or retry the same details. For uncertain commands preserve requestId.
 
 Latest state considers >30-second readings stale. History returns the newest bounded page and explicitly marks truncation; no aggregation/full pagination yet. Current ownership permits historical access across gateway changes. Error responses and ownership checks must be tested against AWS after deployment; local mocks alone are not cloud acceptance evidence.
+
+
+## POST /assistant
+
+Cognito access token required. Body: `{ "question": "Status of both nodes" }` (1–500 characters; no other fields). Retrieves only owned node-01/node-02 latest state, calls Amazon Nova Micro and returns `{ answer, model, retrievedAt, sources }`. Each source includes device ID, sanitized gateway/source, mock label, timestamp, stale reason, sensor-valid flag, numeric readings, mode/output and thresholds. No chat history or client-provided device snapshot is accepted.
+
+401: invalid authentication; 400: invalid question; 404: no supported owned nodes; 409: assignment changed; 429: route throttled; 503: retrieval/model unavailable. The answer is generated and may be inaccurate; sources are server retrieved. The Lambda has no control/write permissions. See [assistant setup](ASSISTANT_SETUP.md) for regions, costs, limits and live acceptance checks.

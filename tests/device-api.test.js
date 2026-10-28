@@ -38,3 +38,19 @@ test('registration uses access token and JSON body rather than URL secrets',asyn
  await api.register('node-02','a'.repeat(64));
  assert.match(sent.url,/\/devices\/register$/);assert.equal(sent.opts.method,'POST');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(JSON.parse(sent.opts.body).claimCode,'a'.repeat(64));
 });
+
+
+test('assistant sends only question and access token with cancellation',async()=>{
+ let sent;const controller=new AbortController();
+ const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async(url,opts)=>{sent={url,opts};return {ok:true,json:async()=>({answer:'answer',sources:[]})};});
+ await api.ask('Status of both nodes',controller.signal);
+ assert.match(sent.url,/\/assistant$/);assert.equal(sent.opts.method,'POST');
+ assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(sent.opts.signal,controller.signal);
+ assert.deepEqual(JSON.parse(sent.opts.body),{question:'Status of both nodes'});
+});
+test('assistant errors and rate limits are surfaced',async()=>{
+ for(const status of [503,429]){
+  const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async()=>({ok:false,status,json:async()=>({error:'Assistant unavailable'})}));
+  await assert.rejects(api.ask('status'),e=>e.status===status && (status===503 ? e.message==='Assistant unavailable' : /Wait a few seconds/.test(e.message)));
+ }
+});

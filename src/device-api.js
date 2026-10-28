@@ -6,9 +6,9 @@ export function createDeviceApi(getSession, request = fetch) {
     if (!token) throw Object.assign(new Error('Please sign in to view your devices.'), {status:401});
     const result = await request(`${API_URL}${path}`, {signal, cache:'no-store', method:body ? 'POST' : 'GET', headers:{Authorization:`Bearer ${token}`, ...(body ? {'Content-Type':'application/json'} : {})}, ...(body ? {body:JSON.stringify(body)} : {})});
     if (!result.ok) {
-      const message = result.status === 401 ? 'Your session expired. Sign in again.' : result.status === 403 ? 'Access was denied. Please sign in again.' : result.status === 404 ? 'This device is no longer available to your account.' : 'Unable to load device data. Please retry.';
+      const message = result.status === 401 ? 'Your session expired. Sign in again.' : result.status === 403 ? 'Access was denied. Please sign in again.' : result.status === 429 ? 'Too many requests. Wait a few seconds and try again.' : result.status === 404 ? 'This device is no longer available to your account.' : 'Unable to load device data. Please retry.';
       let detail; try { detail = await result.json(); } catch { /* use default */ }
-      throw Object.assign(new Error([400,409].includes(result.status) && typeof detail?.error === 'string' ? detail.error : message), {status:result.status});
+      throw Object.assign(new Error([400,409,503].includes(result.status) && typeof detail?.error === 'string' ? detail.error : message), {status:result.status});
     }
     return result.json();
   }
@@ -27,10 +27,12 @@ export function createDeviceApi(getSession, request = fetch) {
       return [...devices.values()];
     },
     register(deviceId, claimCode, signal) { return get('/devices/register',signal,{deviceId,claimCode}); },
+    ask(question, signal) { return get('/assistant',signal,{question}); },
     history(deviceId, hours, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/history?hours=${encodeURIComponent(hours)}`, signal); },
     command(deviceId, body, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands`,signal,body); },
     commandStatus(deviceId, cmdId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(cmdId)}`,signal); },
     state(deviceId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/state`, signal); },
   };
 }
+
 

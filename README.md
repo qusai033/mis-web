@@ -1,69 +1,66 @@
 # Make It Smart
 
-University of Arizona student IoT project: two Nano 33 BLE sensor nodes, an ESP32-S3 gateway, and a web interface. Target AWS region: **us-east-2 (Ohio)**.
+University of Arizona ECE 413/513 IoT project: two nRF52840 sensor nodes, a required ESP32-S3 gateway and an authenticated website. Hardware integration remains in progress; current cloud tests use an EC2 mock gateway. The previously selected ESP-WROOM-32 is not the required ESP32-S3—confirm the board or obtain instructor approval before claiming compliance.
 
-## Current version
+## Current application
 
-This is an interactive **browser-only demonstration**, built with plain HTML, CSS, JavaScript modules, and Vite. It contains no React or JSX.
+Plain HTML, CSS and JavaScript modules with Vite; AWS Amplify Auth for Cognito sign-up, sign-in and account recovery.
 
-- Responsive Arizona-inspired overview with CSS system illustration and motion.
-- Two independently controlled simulated nodes, automatic thresholds, pending acknowledgment feedback, and settings dialogs.
-- Temperature charts built from up to 30 samples collected during the current session; pause/resume and manual refresh.
-- A floating, read-only assistant on every route; its conversation survives navigation but resets on reload. Responses are generated locally, not by an LLM.
-- System status, team contributions, references, and an explicit account-integration placeholder.
-- Keyboard navigation, native modal focus handling, and reduced-motion support.
+- AWS dashboard: assigned nodes, latest readings, stale-data labels, authenticated commands and historical telemetry.
+- Add-node form: private expiring claim code, conditional ownership assignment, no takeover of an assigned node.
+- Read-only LLM assistant: Amazon Nova Micro through Bedrock, using server-retrieved authorized latest readings. Model access and live answer acceptance are pending deployment of this change.
+- Separate explicitly labeled local demo: simulated readings and controls, independent of AWS. The assistant reads AWS data after sign-in even when opened from a demo page.
+- Overview, team names/course levels, system status, references and AI-use disclosure.
 
-**No AWS data, hardware commands, account registration, sign-in, admin operations, or recovery validation are performed by this version.** All controls are explicitly labeled as simulated. No credentials are collected. Missing team member names must be completed before submission.
+AWS API, tables and Lambdas are in **us-east-2**. The assistant invokes the regional Nova Micro model in **us-east-1**. API access tokens stay out of model requests; no model API key is exposed in the frontend.
 
 ## Run and check
 
-Use a Node.js version supported by the existing Vite dependency (Node 22.12+ or a supported newer LTS).
+Use Node 22.12+ or a newer supported LTS.
 
 ```bash
 npm ci
 npm run dev
-npm run test
+npm test
 npm run lint
 npm run build
+python3 -m unittest discover -s backend/tests -v
 ```
 
-The build output is `dist/`. Keep the existing Amplify build setup and deploy this branch as a preview before merging it into the production branch. No new Amplify environment variables are required for the demo. Existing VITE_* settings are not read by this version.
+Build output is `dist/`. Existing public Cognito/API identifiers are configured in src/auth.js and src/device-api.js. No new Amplify variables are needed for the assistant. Deploy backend changes before the frontend; use the guide for each feature. Do not change the hosted branch or CORS origin without updating deployment configuration.
 
-Routes: `#/`, `#/dashboard`, `#/admin` (system overview), `#/assistant`, `#/references`, and `#/login` (integration notice). Hash routes work with static hosting.
+## Setup and handoff
+
+- [Cognito accounts](docs/AUTH_SETUP.md)
+- [Live dashboard](docs/LIVE_DASHBOARD.md), [commands](docs/CONTROL_SETUP.md), [history](docs/HISTORY_SETUP.md)
+- [Node registration and private claim-code provisioning](docs/REGISTRATION_SETUP.md)
+- [Read-only LLM setup and acceptance tests](docs/ASSISTANT_SETUP.md)
+- [API contract](docs/API.md)
+- [Ordered latest state](docs/LIVE_STATE_SETUP.md), [cloud monitoring](docs/MONITORING_SETUP.md), [node freshness](docs/FRESHNESS_SETUP.md)
+- [Team names and pending contribution details](docs/TEAM.md)
+- [Submission evidence and remaining requirements](docs/SUBMISSION_CHECKLIST.md)
 
 ## Code map
 
-| File                          | Responsibility                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------- |
-| `src/main.js`                 | Routing, pages, event handlers, settings, incremental dashboard updates          |
-| `src/styles.css`              | Responsive design, CSS illustrations, animations, reduced motion                 |
-| `src/demo.js`                 | Isolated device simulation, validated commands, read-only demo answers           |
-| `src/components/assistant.js` | Persistent non-modal assistant and conversation UI                               |
-| `src/components/chart.js`     | Sample-derived SVG temperature charts                                            |
-| `tests/demo.test.js`          | Command isolation, acknowledgment, validation, history, and assistant boundaries |
+| Path | Responsibility |
+| --- | --- |
+| src/main.js, src/styles.css | Routing, overview, team/reference pages and responsive styling |
+| src/auth.js, src/components/account.js | Cognito account flows |
+| src/device-api.js | Authenticated API requests |
+| src/components/live-dashboard.js, history.js, registration.js | Owned-node dashboard, history and registration |
+| src/components/assistant.js | Persistent assistant panel, plain-text answers and source snapshots |
+| src/demo.js, src/components/chart.js | Separate in-memory demo and charts |
+| backend/read_api.py | Ownership-checked reads, controls, history and registration |
+| backend/assistant.py | Read-only authorized retrieval and Bedrock invocation |
+| backend/build_template.py | Self-contained CloudFormation API template generator |
+| backend/live_state, backend/monitoring | Ordered state and cloud health monitoring |
+| tools/prepare_claim.py | Administrator-only expiring claim-code provisioning |
+| tests, backend/tests | Frontend and backend verification |
 
-Simulation state is kept in memory. A reload starts a new session. Sampling pauses while the browser tab is hidden; this is not offline recovery. The mode and output only change when the simulated acknowledgment completes. Manual output commands are rejected in automatic mode. Threshold logic turns the output on if either threshold is reached.
+## Submission status and AI usage
 
-## Remaining AWS integration
+Cloud authentication, mock telemetry/control/history, recovery, ordered state and alarm emails have user-reported test evidence. Physical BLE routing, the required five-minute powered-gateway outage, firmware consolidation, responsive visual acceptance, contribution percentages and the final documentation/video remain pending. See the checklist for precise status. Local unit tests do not prove hardware or actual LLM behavior.
 
-1. Connect the existing Cognito pool in us-east-2 for registration, confirmation, sign-in, sign-out, and password reset.
-2. Implement authenticated API Gateway/Lambda endpoints with server-side ownership and administrator checks. The current demo does not supply these endpoints.
-3. Replace the simulator with an API adapter reading actual device state. Command acceptance must remain distinct from reported device acknowledgment.
-4. Retrieve history and recovery logs from DynamoDB; verify the five-minute gateway outage against both devices and original timestamps.
-5. Retrieve authorized device context in a backend assistant endpoint, then call the chosen LLM. The assistant must remain unable to publish commands.
-6. Complete team names, hardware documentation, end-to-end tests, and AI-use disclosure.
+ChatGPT/Codex assisted with planning, code, tests, documentation and deployment instructions. The team deploys, integrates hardware, reviews the implementation and must explain the submitted work. See the Resources page for external references and disclosure. CSS/SVG visuals use no external imagery or font service.
 
-Never place gateway private keys, certificates, AWS secret keys, or LLM keys in frontend code, VITE_* variables, or the repository. Frontend environment variables are public build inputs.
-
-## Sources and AI usage
-
-See the Resources page for MDN, Vite, AWS documentation, and React Bits (visual inspiration only; no component code imported). CSS/SVG illustrations use no external image or font service. ChatGPT assisted with planning, troubleshooting, code, and tests. The October 22, 2026 UI update requires team review and adaptation before course submission.
-
-
-## Registration and submission preparation
-
-- [Register nodes and provision claim codes](docs/REGISTRATION_SETUP.md)
-- [Web API request/response contract](docs/API.md)
-- [Evidence status and remaining rubric requirements](docs/SUBMISSION_CHECKLIST.md)
-
-Cloud/mock verification does not replace physical BLE/hardware acceptance. Teammate names, final board selection and contribution percentages still need confirmation. AI assistance is disclosed on the Resources page and must remain documented in the final submission.
+Never commit private keys, certificates, AWS credentials, passwords or claim codes. Frontend VITE_* variables are public build inputs. Merge reviewed feature work into main for final submission after reconciling the currently hosted branch and hardware branch; this source tree is not yet the complete hardware submission.
