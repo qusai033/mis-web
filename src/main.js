@@ -136,7 +136,7 @@ function renderHome() {
     </section>
     <section class="container"><div class="assistant-promo"><div><p class="eyebrow">A LITTLE HELP, ALWAYS CLOSE</p><h2>Your devices.<br>In plain language.</h2><p>Ask about either node, compare their readings, or check an output. Your read-only guide is one click away on every page.</p><button class="button button-light" data-open-assistant>Ask Smart Assistant <span aria-hidden="true">✦</span></button></div><div class="sample-conversation"><p class="sample-question">What’s happening with both nodes?</p><p class="sample-answer"><span aria-hidden="true">✦</span> Let’s look at their temperature, humidity, operating mode, and output.</p><small>Demo conversation · Live LLM integration is a future step</small></div></div></section>
     <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">BUILT TOGETHER</p><h2>The people behind the signals.</h2></div><p>A University of Arizona student project connecting embedded systems, cloud services, and the web.</p></div>
-      <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Gateway engineering</h3><b>Team member name to be added</b><p>ESP-WROOM-32, BLE routing, Wi-Fi, MQTT, and offline buffering.</p></article><article><span>03</span><h3>Sensor engineering</h3><b>Team member name to be added</b><p>Nano 33 BLE nodes, sensing, automatic control, and outputs.</p></article></div>
+      <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Gateway engineering</h3><b>Team member name to be added</b><p>BLE routing, Wi-Fi, MQTT, and offline buffering. The assignment specifies ESP32-S3; the final gateway board is awaiting team confirmation.</p></article><article><span>03</span><h3>Sensor engineering</h3><b>Team member name to be added</b><p>Nano 33 BLE nodes, sensing, automatic control, and outputs.</p></article></div>
     </section>`;
   updateReadings();
 }
@@ -343,12 +343,12 @@ function renderResources() {
       "Accounts",
       "Amazon Cognito",
       "https://docs.aws.amazon.com/cognito/",
-      "Account registration and login; server-side device authorization remains pending.",
+      "Account registration and login, with access tokens and server-side device ownership checks.",
     ],
   ];
   main.innerHTML = `<div class="container section-space">${pageHeader("THE BUILDING BLOCKS", "Resources & acknowledgments.", "The tools, documentation, and design references behind this project.")}
     <section class="resource-grid">${resources.map(([category, name, url, desc]) => `<a class="resource-card" href="${url}" target="_blank" rel="noreferrer"><span class="eyebrow dark-eyebrow">${category}</span><h2>${name} ↗</h2><p>${desc}</p></a>`).join("")}</section>
-    <section class="card integration-card"><h2>AI usage disclosure</h2><p>ChatGPT assisted with project planning, troubleshooting, and the implementation of this interface. The October 22, 2026 UI update includes generated HTML, CSS, JavaScript, and automated tests. Team members should review and adapt the implementation before submission.</p><p>The floating assistant currently uses a limited local response function. It is not connected to an LLM or AWS data. The final integration must retrieve the signed-in user’s authorized device data on the backend and keep device control outside the assistant.</p><p>Typography uses system fonts. Interface illustrations and charts are CSS and SVG; no stock imagery or external font service is required.</p></section></div>`;
+    <section class="card integration-card"><h2>AI usage disclosure</h2><p>ChatGPT/Codex assisted with planning, code generation, troubleshooting, automated tests, AWS deployment instructions, and documentation across the web and cloud components. The team performs deployment, integration testing, hardware assembly, and final review, and must be able to explain the submitted code.</p><p>The floating assistant currently uses a limited local response function. It is not connected to an LLM or AWS data. The final integration must retrieve the signed-in user’s authorized device data on the backend and keep device control outside the assistant.</p><p>Typography uses system fonts. Interface illustrations and charts are CSS and SVG; no stock imagery or external font service is required.</p></section></div>`;
 }
 function renderAssistantPage() {
   main.innerHTML = `<div class="container section-space">${pageHeader("YOUR READ-ONLY DEVICE GUIDE", "A little clarity, on demand.", "Ask about the simulated temperature, humidity, mode, or output of either node.")}<section class="assistant-promo"><div><h2>Always within reach.</h2><p>The assistant panel follows you across pages and keeps this session’s conversation. Try “Status of both nodes.”</p><button class="button button-light" data-open-assistant>Open Smart Assistant ✦</button></div><div class="assistant-promo-symbol" aria-hidden="true">✦</div></section></div>`;
@@ -370,3 +370,4 @@ document.addEventListener('accountchange', (event) => {
 });
 window.addEventListener('focus', () => account.checkSession());
 account.checkSession();
+

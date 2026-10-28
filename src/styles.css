@@ -2259,3 +2259,10 @@ dialog footer {
 .history-table table { width:100%; border-collapse:collapse; font-size:13px; }
 .history-table th, .history-table td { padding:8px; text-align:left; border-bottom:1px solid #dce6e2; white-space:nowrap; }
 .history-panel summary { cursor:pointer; margin:16px 0; }
+
+.registration { padding:20px; margin:20px 0; }
+.registration summary { cursor:pointer; font-weight:700; }
+.registration form { display:grid; gap:14px; max-width:560px; }
+.registration label { display:grid; gap:6px; }
+.registration input:not([type=checkbox]), .registration select { width:100%; min-width:0; padding:10px; border:1px solid #baccc5; border-radius:8px; }
+.registration input[type=checkbox] { width:auto; }

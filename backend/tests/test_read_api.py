@@ -65,7 +65,7 @@ class ApiTests(unittest.TestCase):
     def test_template_has_protected_routes_and_scoped_command_permissions(self):
         resources = template()['Resources']
         routes=[r['Properties'] for r in resources.values() if r['Type']=='AWS::ApiGatewayV2::Route']
-        self.assertEqual(len(routes),5)
+        self.assertEqual(len(routes),6)
         for r in routes:
             self.assertEqual(r['AuthorizationType'],'JWT')
             self.assertEqual(r['AuthorizationScopes'],['aws.cognito.signin.user.admin'])
@@ -77,3 +77,4 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('*',json.dumps(publish['Resource']))
 
 if __name__ == '__main__': unittest.main()
+

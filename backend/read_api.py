@@ -284,3 +284,48 @@ def history_response(event, devices, device, owner):
     return response(200, {'deviceId': device, 'start': start, 'end': end,
                           'points': points, 'truncated': bool(page.get('LastEvaluatedKey')),
                           'limit': 1000})
+
+
+# Registration consumes a high-entropy provisioning code in one conditional update.
+previous_handler = handler
+
+def handler(event, context):
+    if event.get('routeKey') != 'POST /devices/register':
+        return previous_handler(event, context)
+    import hashlib
+    claims = event.get('requestContext', {}).get('authorizer', {}).get('jwt', {}).get('claims', {})
+    owner = claims.get('sub')
+    if not isinstance(owner, str) or not owner or claims.get('token_use') != 'access' or claims.get('client_id') != os.environ['CLIENT_ID']:
+        return response(401, {'error':'Unauthorized'})
+    try:
+        raw = event.get('body') or ''
+        if len(raw)>2048: raise ValueError()
+        if event.get('isBase64Encoded'): raw=base64.b64decode(raw,validate=True).decode()
+        body=json.loads(raw)
+        if not isinstance(body,dict) or set(body)!={'deviceId','claimCode'}: raise ValueError()
+        device,code=body['deviceId'],body['claimCode']
+        if device not in ('node-01','node-02') or not isinstance(code,str) or not re.fullmatch('[0-9a-f]{64}',code): raise ValueError()
+    except (ValueError,TypeError,UnicodeError):
+        return response(400,{'error':'Enter node-01 or node-02 and the 64-character claim code supplied with it.'})
+    try:
+        devices,_=tables()
+        # Retrying after a lost success response is safe; never disclose another owner.
+        existing=devices.get_item(Key={'deviceId':device},ConsistentRead=True).get('Item',{})
+        if existing.get('ownerSub')==owner:
+            return response(200,{'device':public_device(existing),'alreadyRegistered':True})
+        digest=hashlib.sha256(code.encode()).hexdigest()
+        now=int(time.time())
+        try:
+            result=devices.update_item(Key={'deviceId':device},
+                UpdateExpression='SET ownerSub = :owner, #status = :claimed REMOVE claimCodeHash, claimExpiresAt',
+                ConditionExpression='attribute_exists(deviceId) AND attribute_not_exists(ownerSub) AND claimCodeHash = :hash AND claimExpiresAt > :now AND gatewayId IN (:mock, :physical)',
+                ExpressionAttributeNames={'#status':'status'},
+                ExpressionAttributeValues={':owner':owner,':claimed':'claimed',':hash':digest,':now':now,':mock':'gw-mock',':physical':'gw-01'},
+                ReturnValues='ALL_NEW')
+        except Exception as exc:
+            if getattr(exc,'response',{}).get('Error',{}).get('Code')!='ConditionalCheckFailedException': raise
+            return response(409,{'error':'Unable to register this node. Check its claim code, expiry and availability.'})
+        return response(201,{'device':public_device(result['Attributes']),'alreadyRegistered':False})
+    except Exception:
+        print('Registration request failed')  # Never log the event, token or code.
+        return response(500,{'error':'Registration outcome is uncertain. Refresh your devices or retry the same details.'})

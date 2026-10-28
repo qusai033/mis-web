@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mountRegistration} from '../src/components/registration.js';
+const {JSDOM}=createRequire(import.meta.url)(process.env.JSDOM_PATH || 'jsdom');
+const dom=new JSDOM('<main></main>');globalThis.document=dom.window.document;
+const root=document.querySelector('main');const tick=()=>new Promise(r=>setTimeout(r,0));
+let calls=0,refreshed=0,resolve;
+const cleanup=mountRegistration(root,{register:()=>{calls++;return new Promise(r=>resolve=r);}},()=>refreshed++);
+const form=root.querySelector('form');form.elements.code.value='a'.repeat(64);
+const submit=()=>form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+submit();submit();assert.equal(calls,1);assert.equal(form.querySelector('button').disabled,true);
+resolve({});await tick();assert.equal(form.elements.code.value,'');assert.equal(refreshed,1);assert.match(root.textContent,/Node registered/);
+form.elements.code.value='a'.repeat(64);submit();cleanup();resolve({});await tick();assert.equal(refreshed,1);assert.equal(form.elements.code.value,'');
+console.log('PASS registration duplicate-submit guard, code clearing, successful refresh and disposal');

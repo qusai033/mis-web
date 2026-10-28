@@ -1,3 +1,4 @@
+import { mountRegistration } from './registration.js';
 import { mountHistory } from './history.js';
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = (value,unit) => typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}${unit}` : 'Unavailable';
@@ -23,8 +24,9 @@ export function readingCard(device, result, pending) {
 export function mountLiveDashboard(root, api, pending = new Map()) {
   let disposed=false, busy=false, controller, timer;
   let submitting = false, historyCleanup, historyKey='';
-  root.innerHTML=`<div class="container dashboard-container"><div class="page-header"><p class="eyebrow dark-eyebrow">YOUR ASSIGNED DEVICES</p><h1>Device dashboard</h1><p>Readings retrieved from AWS. Source and measurement time are shown for each device.</p></div><div class="live-toolbar"><button class="button button-primary" id="reload-live">Refresh readings</button><a href="#/demo">Open simulator ↗</a></div><p id="live-status" role="status" aria-live="polite"></p><div id="live-cards" class="live-grid"></div><div id="live-history"></div><p class="meta">Checks readings every 15 seconds and pending commands more frequently while visible. The floating assistant still uses demo data.</p></div>`;
+  root.innerHTML=`<div class="container dashboard-container"><div class="page-header"><p class="eyebrow dark-eyebrow">YOUR ASSIGNED DEVICES</p><h1>Device dashboard</h1><p>Readings retrieved from AWS. Source and measurement time are shown for each device.</p></div><div class="live-toolbar"><button class="button button-primary" id="reload-live">Refresh readings</button><a href="#/demo">Open simulator ↗</a></div><p id="live-status" role="status" aria-live="polite"></p><div id="node-registration"></div><div id="live-cards" class="live-grid"></div><div id="live-history"></div><p class="meta">Checks readings every 15 seconds and pending commands more frequently while visible. The floating assistant still uses demo data.</p></div>`;
   const cards=root.querySelector('#live-cards'), status=root.querySelector('#live-status'), button=root.querySelector('#reload-live');
+  const cleanupRegistration=mountRegistration(root.querySelector('#node-registration'),api,()=>load());
   async function load() {
     if (disposed || busy || submitting) return;
     busy=true;button.disabled=true;status.textContent='Loading your device readings…';
@@ -98,5 +100,6 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
   function reload(){clearTimeout(timer);load();}
   button.addEventListener('click',reload);
   load();
-  return ()=>{disposed=true;clearTimeout(timer);controller?.abort();historyCleanup?.();};
+  return ()=>{disposed=true;clearTimeout(timer);controller?.abort();historyCleanup?.();cleanupRegistration();};
 }
+
