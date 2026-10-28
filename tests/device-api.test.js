@@ -31,3 +31,10 @@ test('commands POST JSON with access token and caller request ID',async()=>{
   await api.command('node-01',body);
   assert.equal(sent.opts.method,'POST');assert.equal(sent.opts.headers['Content-Type'],'application/json');assert.deepEqual(JSON.parse(sent.opts.body),body);assert.match(sent.url,/node-01\/commands$/);
 });
+
+test('registration uses access token and JSON body rather than URL secrets',async()=>{
+ let sent;
+ const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async(url,opts)=>{sent={url,opts};return {ok:true,json:async()=>({device:{deviceId:'node-02'}})};});
+ await api.register('node-02','a'.repeat(64));
+ assert.match(sent.url,/\/devices\/register$/);assert.equal(sent.opts.method,'POST');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(JSON.parse(sent.opts.body).claimCode,'a'.repeat(64));
+});

@@ -58,3 +58,12 @@ Never place gateway private keys, certificates, AWS secret keys, or LLM keys in 
 ## Sources and AI usage
 
 See the Resources page for MDN, Vite, AWS documentation, and React Bits (visual inspiration only; no component code imported). CSS/SVG illustrations use no external image or font service. ChatGPT assisted with planning, troubleshooting, code, and tests. The October 22, 2026 UI update requires team review and adaptation before course submission.
+
+
+## Registration and submission preparation
+
+- [Register nodes and provision claim codes](docs/REGISTRATION_SETUP.md)
+- [Web API request/response contract](docs/API.md)
+- [Evidence status and remaining rubric requirements](docs/SUBMISSION_CHECKLIST.md)
+
+Cloud/mock verification does not replace physical BLE/hardware acceptance. Teammate names, final board selection and contribution percentages still need confirmation. AI assistance is disclosed on the Resources page and must remain documented in the final submission.
