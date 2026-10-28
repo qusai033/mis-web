@@ -12,6 +12,7 @@ Source: supplied Fall 2026 Make It Smart assignment. Statuses below distinguish 
 
 ## Still required or awaiting evidence
 
+- Administrator recovery log: implemented with read-only IAM and server-side administrator subject checks; live access, record comparison and visual acceptance pending. See RECOVERY_SETUP.md.
 - Website node registration: implemented in this change; cloud acceptance pending.
 - Cross-account command and history API checks: pending explicit live results.
 - Two nRF52840 nodes, appropriate sensors and outputs, automatic/manual logic, BLE targeted routing, reconnect tests: physical integration pending.

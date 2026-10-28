@@ -9,6 +9,7 @@ Plain HTML, CSS and JavaScript modules with Vite; AWS Amplify Auth for Cognito s
 - AWS dashboard: assigned nodes, latest readings, stale-data labels, authenticated commands and historical telemetry.
 - Add-node form: private expiring claim code, conditional ownership assignment, no takeover of an assigned node.
 - Read-only LLM assistant: Amazon Nova Micro through Bedrock, using server-retrieved authorized latest readings. Model access and live answer acceptance are pending deployment of this change.
+- Administrator recovery log: actual upload parts, accepted/rejected counts, dropped counts and bounded pagination; explicitly allowlisted Cognito subject.
 - Separate explicitly labeled local demo: simulated readings and controls, independent of AWS. The assistant reads AWS data after sign-in even when opened from a demo page.
 - Overview, team names/course levels, system status, references and AI-use disclosure.
 
@@ -35,6 +36,7 @@ Build output is `dist/`. Existing public Cognito/API identifiers are configured 
 - [Live dashboard](docs/LIVE_DASHBOARD.md), [commands](docs/CONTROL_SETUP.md), [history](docs/HISTORY_SETUP.md)
 - [Node registration and private claim-code provisioning](docs/REGISTRATION_SETUP.md)
 - [Read-only LLM setup and acceptance tests](docs/ASSISTANT_SETUP.md)
+- [Administrator recovery log](docs/RECOVERY_SETUP.md)
 - [API contract](docs/API.md)
 - [Ordered latest state](docs/LIVE_STATE_SETUP.md), [cloud monitoring](docs/MONITORING_SETUP.md), [node freshness](docs/FRESHNESS_SETUP.md)
 - [Team names and pending contribution details](docs/TEAM.md)

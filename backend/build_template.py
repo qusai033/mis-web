@@ -70,8 +70,31 @@ def template():
         'AssistantPermission':{'Type':'AWS::Lambda::Permission','Properties':{'FunctionName':ref('AssistantFunction'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/assistant')}}
     })
     resources['Stage']['Properties']['RouteSettings']={'POST /assistant':{'ThrottlingBurstLimit':2,'ThrottlingRateLimit':0.2}}
+    resources.update({
+        'RecoveryLogs': {'Type':'AWS::Logs::LogGroup','Properties':{'RetentionInDays':14}},
+        'RecoveryRole': {'Type':'AWS::IAM::Role','Properties':{
+            'AssumeRolePolicyDocument':{'Version':'2012-10-17','Statement':[{'Effect':'Allow','Principal':{'Service':'lambda.amazonaws.com'},'Action':'sts:AssumeRole'}]},
+            'Policies':[{'PolicyName':'ReadRecoveryLog','PolicyDocument':{'Version':'2012-10-17','Statement':[
+                {'Effect':'Allow','Action':['dynamodb:Scan'],'Resource':sub('arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_recovery_log')},
+                {'Effect':'Allow','Action':['logs:CreateLogStream','logs:PutLogEvents'],'Resource':get('RecoveryLogs','Arn')}
+            ]}}]}},
+        'RecoveryFunction': {'Type':'AWS::Lambda::Function','Properties':{'Runtime':'python3.12','Handler':'index.handler','Timeout':10,'MemorySize':128,
+            'Role':get('RecoveryRole','Arn'),'LoggingConfig':{'LogGroup':ref('RecoveryLogs')},
+            'Environment':{'Variables':{'CLIENT_ID':ref('ClientId'),'ADMIN_SUB':ref('AdminUserSub')}},
+            'Code':{'ZipFile':Path(__file__).with_name('recovery_admin.py').read_text()}}},
+        'RecoveryIntegration': {'Type':'AWS::ApiGatewayV2::Integration','Properties':{'ApiId':ref('Api'),'IntegrationType':'AWS_PROXY','IntegrationUri':get('RecoveryFunction','Arn'),'PayloadFormatVersion':'2.0','TimeoutInMillis':15000}},
+        'RecoveryRoute': {'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':'GET /admin/recovery',
+            'Target':{'Fn::Join':['/',['integrations',ref('RecoveryIntegration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),'AuthorizationScopes':['aws.cognito.signin.user.admin']}},
+        'RecoveryPermission': {'Type':'AWS::Lambda::Permission','Properties':{'FunctionName':ref('RecoveryFunction'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com','SourceAccount':ref('AWS::AccountId'),
+            'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/admin/recovery')}}
+    })
+    resources['Stage']['Properties']['RouteSettings']['GET /admin/recovery']={'ThrottlingBurstLimit':2,'ThrottlingRateLimit':1}
+    # RouteSettings keys are plain strings, so CloudFormation cannot infer these dependencies.
+    # Create routes before setting throttles; reverse that ordering during rollback/deletion.
+    resources['Stage']['DependsOn'] = ['AssistantRoute', 'RecoveryRoute']
     return {'AWSTemplateFormatVersion':'2010-09-09','Description':'Ownership-checked Make It Smart device API',
         'Parameters':{
+            'AdminUserSub':{'Type':'String','Default':'','AllowedPattern':r'^$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$','Description':'Cognito subject allowed to view all recovery logs; blank disables access'},
             'WebsiteOrigin':{'Type':'String','AllowedPattern':r'https://[a-zA-Z0-9.-]+','Description':'Exact website origin, no trailing slash'},
             'UserPoolId':{'Type':'String','Default':'us-east-2_vIVsbw3Wy'},
             'ClientId':{'Type':'String','Default':'1fno7cq38bkb7ruf28844afd3u'}},
@@ -79,7 +102,13 @@ def template():
 
 if __name__ == '__main__':
     path = Path(__file__).with_name('read-api.template.json')
-    path.write_text(json.dumps(template(), indent=2)+'\n')
+    document = template()
+    rendered = json.dumps(document, indent=2)+'\n'
+    if len(rendered.encode()) > 51200:
+        rendered = json.dumps(document, separators=(',', ':'))+'\n'
+    if len(rendered.encode()) > 51200:
+        raise ValueError('Template exceeds inline deployment limit; package to S3 before deploying')
+    path.write_text(rendered)
     print(path)
 
 

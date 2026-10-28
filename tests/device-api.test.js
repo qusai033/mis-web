@@ -54,3 +54,10 @@ test('assistant errors and rate limits are surfaced',async()=>{
   await assert.rejects(api.ask('status'),e=>e.status===status && (status===503 ? e.message==='Assistant unavailable' : /Wait a few seconds/.test(e.message)));
  }
 });
+
+test('admin recovery uses access token and encoded pagination cursor',async()=>{
+ let sent;
+ const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),async(url,opts)=>{sent={url,opts};return {ok:true,json:async()=>({records:[],nextToken:null})};});
+ await api.recovery('x+/=');assert.match(sent.url,/\/admin\/recovery\?nextToken=x%2B%2F%3D$/);
+ assert.equal(sent.opts.method,'GET');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(sent.opts.cache,'no-store');
+});

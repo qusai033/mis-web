@@ -2266,3 +2266,10 @@ dialog footer {
 .registration label { display:grid; gap:6px; }
 .registration input:not([type=checkbox]), .registration select { width:100%; min-width:0; padding:10px; border:1px solid #baccc5; border-radius:8px; }
 .registration input[type=checkbox] { width:auto; }
+
+
+.recovery-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.recovery-table { min-width: 800px; }
+.recovery-table caption { text-align: left; padding: 10px 0; font-weight: 600; }
+.recovery-table td:first-child { max-width: 230px; overflow-wrap: anywhere; }
+.recovery-note { font-size: 13px; line-height: 1.7; }
