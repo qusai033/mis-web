@@ -89,6 +89,9 @@ def template():
             'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/admin/recovery')}}
     })
     resources['Stage']['Properties']['RouteSettings']['GET /admin/recovery']={'ThrottlingBurstLimit':2,'ThrottlingRateLimit':1}
+    # RouteSettings keys are plain strings, so CloudFormation cannot infer these dependencies.
+    # Create routes before setting throttles; reverse that ordering during rollback/deletion.
+    resources['Stage']['DependsOn'] = ['AssistantRoute', 'RecoveryRoute']
     return {'AWSTemplateFormatVersion':'2010-09-09','Description':'Ownership-checked Make It Smart device API',
         'Parameters':{
             'AdminUserSub':{'Type':'String','Default':'','AllowedPattern':r'^$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$','Description':'Cognito subject allowed to view all recovery logs; blank disables access'},

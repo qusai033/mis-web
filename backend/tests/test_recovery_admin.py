@@ -164,6 +164,17 @@ class RecoveryTests(unittest.TestCase):
         self.assertIsNone(row["accepted"])
         self.assertIsNone(row["recordedRejections"])
 
+    def test_stage_waits_for_every_route_with_specific_settings(self):
+        resources = template()["Resources"]
+        stage = resources["Stage"]
+        routes = {name: resource["Properties"]["RouteKey"]
+                  for name, resource in resources.items()
+                  if resource["Type"] == "AWS::ApiGatewayV2::Route"}
+        dependencies = stage.get("DependsOn", [])
+        keys = {routes[name] for name in dependencies}
+        self.assertEqual(keys, set(stage["Properties"]["RouteSettings"]))
+        self.assertEqual(keys, {"POST /assistant", "GET /admin/recovery"})
+
     def test_infrastructure_is_read_only_disabled_by_default_and_scoped(self):
         spec = template()
         r = spec["Resources"]
