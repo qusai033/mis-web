@@ -31,3 +31,11 @@ Latest state considers >30-second readings stale. History returns the newest bou
 Cognito access token required. Body: `{ "question": "Status of both nodes" }` (1–500 characters; no other fields). Retrieves only owned node-01/node-02 latest state, calls Amazon Nova Micro and returns `{ answer, model, retrievedAt, sources }`. Each source includes device ID, sanitized gateway/source, mock label, timestamp, stale reason, sensor-valid flag, numeric readings, mode/output and thresholds. No chat history or client-provided device snapshot is accepted.
 
 401: invalid authentication; 400: invalid question; 404: no supported owned nodes; 409: assignment changed; 429: route throttled; 503: retrieval/model unavailable. The answer is generated and may be inaccurate; sources are server retrieved. The Lambda has no control/write permissions. See [assistant setup](ASSISTANT_SETUP.md) for regions, costs, limits and live acceptance checks.
+
+## GET /admin/recovery
+
+Requires a valid browser-client Cognito access token **and** an exact subject match with the server-configured AdminUserSub. Empty configuration denies everyone. This permission is independent of device ownership. No new Cognito group or client-side role is used.
+
+Optional `nextToken` is the opaque cursor returned by the previous page; no other query parameters are accepted. Returns `{ records, nextToken, pageSize: 50, fetchedAt }`. Each row contains batchId, gatewayId, part/parts, outageStart/outageEnd, uploadedAt/processedAt, accepted, droppedCount, recordedRejections and rejectionsMayBeTruncated. Missing/invalid numeric fields are null. Raw rejection details are not returned. A capped rejection list is not an exact total. Dropped counts may repeat across parts.
+
+One bounded DynamoDB Scan per request; page order is sorted locally, not guaranteed globally newest. The browser loads at most ten pages and labels partial results. 401 unauthenticated, 403 not administrator, 400 invalid cursor/parameters, 503 database unavailable. No writes or device control. See [deployment and acceptance](RECOVERY_SETUP.md).
