@@ -1,20 +1,18 @@
-import { answerDemoQuestion } from "../demo.js";
-
-export function mountAssistant(store) {
+export function mountAssistant(api) {
   const shell = document.createElement("aside");
   shell.className = "assistant-shell";
   shell.setAttribute("aria-label", "Device assistant");
   shell.innerHTML = `
     <section class="assistant-panel" id="assistant-panel" aria-labelledby="assistant-title" hidden>
       <header class="assistant-header"><span class="assistant-avatar" aria-hidden="true">✦</span>
-        <div><h2 id="assistant-title">Smart Assistant</h2><p>Read-only · Demo responses</p></div>
+        <div><h2 id="assistant-title">Smart Assistant</h2><p>Read-only · AWS device data</p></div>
         <button class="icon-button" id="assistant-close" aria-label="Close assistant">×</button></header>
       <div class="assistant-messages" role="log" aria-label="Conversation" aria-live="polite"></div>
       <div class="assistant-prompts"><button type="button">Status of both nodes</button><button type="button">Temperature on node-01</button></div>
       <form class="assistant-form"><label class="sr-only" for="assistant-input">Ask about your devices</label>
         <input id="assistant-input" autocomplete="off" maxlength="500" placeholder="Ask about your devices…" required>
         <button type="submit" aria-label="Send question">↑</button></form>
-      <p class="assistant-note">Uses this session’s simulated data. LLM not connected.</p>
+      <p class="assistant-note">Amazon Nova Micro · Sign-in required. Each question retrieves a new snapshot. Answers may be inaccurate; check the source readings.</p>
     </section>
     <button class="assistant-launcher" aria-controls="assistant-panel" aria-expanded="false"><span aria-hidden="true">✦</span> Ask Smart <span class="launcher-dot" aria-hidden="true"></span></button>`;
   document.body.append(shell);
@@ -33,7 +31,7 @@ export function mountAssistant(store) {
     log.scrollTop = log.scrollHeight;
   }
   append(
-    "Hi, I’m your device guide. Ask about either node or compare both. These are demo responses; I cannot control devices.",
+    "Hi, I’m your device guide. Ask about either node or compare both. I retrieve your assigned nodes from AWS before answering. I cannot control devices.",
     "assistant",
   );
   function open() {
@@ -56,11 +54,74 @@ export function mountAssistant(store) {
       event.stopPropagation();
     }
   });
-  function ask(question) {
-    append(question, "user");
-    append(answerDemoQuestion(question, store.snapshot().nodes), "assistant");
+  let busy = false,
+    controller,
+    generation = 0;
+  function reset() {
+    generation++;
+    controller?.abort();
+    busy = false;
+    log.replaceChildren();
     input.value = "";
-    input.focus();
+  }
+  document.addEventListener("accountchange", reset);
+  async function ask(question) {
+    if (busy) return;
+    busy = true;
+    controller = new AbortController();
+    const current = generation;
+    append(question, "user");
+    input.value = "";
+    const pending = document.createElement("p");
+    pending.className = "chat-message";
+    pending.textContent = "Retrieving your device data and asking the model…";
+    log.append(pending);
+    try {
+      const result = await api.ask(question, controller.signal);
+      if (current !== generation) return;
+      pending.remove();
+      append(result.answer, "assistant");
+      append(
+        "Source snapshot retrieved " +
+          new Date(result.retrievedAt).toLocaleString() +
+          " · " +
+          result.model +
+          "\n" +
+          result.sources
+            .map(
+              (s) =>
+                s.deviceId +
+                ": " +
+                (s.simulated ? "EC2 mock" : "gateway " + s.gatewayId) +
+                "; " +
+                (s.stale ? "STALE (" + s.reason + ")" : "recent") +
+                "; temperature " +
+                (s.temperatureC ?? "unavailable") +
+                " °C; humidity " +
+                (s.humidityPct ?? "unavailable") +
+                "%; mode " +
+                (s.mode ?? "unknown") +
+                "; output " +
+                (s.output ?? "unknown") +
+                "; measured " +
+                (s.measuredAt
+                  ? new Date(s.measuredAt).toLocaleString()
+                  : "unavailable"),
+            )
+            .join("\n"),
+        "assistant",
+      );
+    } catch (e) {
+      if (current === generation && e.name !== "AbortError") {
+        pending.remove();
+        append(e.message, "assistant");
+      }
+    } finally {
+      if (current === generation) {
+        busy = false;
+        input.focus();
+      }
+    }
   }
   shell.querySelector("form").addEventListener("submit", (event) => {
     event.preventDefault();
