@@ -2,14 +2,18 @@
 
 University of Arizona ECE 413/513 IoT project: two nRF52840 sensor nodes, a required ESP32-S3 gateway and an authenticated website. Hardware integration remains in progress; current cloud tests use an EC2 mock gateway. The previously selected ESP-WROOM-32 is not the required ESP32-S3—confirm the board or obtain instructor approval before claiming compliance.
 
+## Submission and hardware handoff
+
+Start with [the documentation index](docs/START_HERE.md). It links the architecture, report draft, tested-results ledger, hardware integration instructions, deployment handoff and demonstration/release checklist. This package does not require an AWS redeployment.
+
 ## Current application
 
 Plain HTML, CSS and JavaScript modules with Vite; AWS Amplify Auth for Cognito sign-up, sign-in and account recovery.
 
 - AWS dashboard: assigned nodes, latest readings, stale-data labels, authenticated commands and historical telemetry.
 - Add-node form: private expiring claim code, conditional ownership assignment, no takeover of an assigned node.
-- Read-only LLM assistant: Amazon Nova Micro through Bedrock, using server-retrieved authorized latest readings. Model access and live answer acceptance are pending deployment of this change.
-- Administrator recovery log: actual upload parts, accepted/rejected counts, dropped counts and bounded pagination; explicitly allowlisted Cognito subject.
+- Read-only LLM assistant: Amazon Nova Micro through Bedrock, using server-retrieved authorized latest readings. Live mock-backed answers for both nodes, an unsupported forecast and a control refusal were demonstrated on October 28; broader model/isolation/staleness tests remain listed in the validation record.
+- Administrator recovery log: actual upload parts, accepted/rejected counts, dropped counts and bounded pagination; primary-account read and second-account denial demonstrated.
 - Separate explicitly labeled local demo: simulated readings and controls, independent of AWS. The assistant reads AWS data after sign-in even when opened from a demo page.
 - Overview, team names/course levels, system status, references and AI-use disclosure.
 
@@ -61,8 +65,9 @@ Build output is `dist/`. Existing public Cognito/API identifiers are configured 
 
 ## Submission status and AI usage
 
-Cloud authentication, mock telemetry/control/history, recovery, ordered state and alarm emails have user-reported test evidence. Physical BLE routing, the required five-minute powered-gateway outage, firmware consolidation, responsive visual acceptance, contribution percentages and the final documentation/video remain pending. See the checklist for precise status. Local unit tests do not prove hardware or actual LLM behavior.
+Cloud authentication, mock telemetry/control/history, recovery, ordered state and alarm emails have user-reported test evidence. Physical BLE routing, the required five-minute powered-gateway outage, firmware consolidation, responsive visual acceptance, contribution percentages and the final documentation/video remain pending. See the [validation record](docs/VALIDATION_RECORD.md) and checklist for precise status. The running EC2 mock script and deployed recovery-ingest handler still need to be captured in the final source archive. Local unit tests do not prove hardware or actual LLM behavior.
 
 ChatGPT/Codex assisted with planning, code, tests, documentation and deployment instructions. The team deploys, integrates hardware, reviews the implementation and must explain the submitted work. See the Resources page for external references and disclosure. CSS/SVG visuals use no external imagery or font service.
 
 Never commit private keys, certificates, AWS credentials, passwords or claim codes. Frontend VITE_* variables are public build inputs. Merge reviewed feature work into main for final submission after reconciling the currently hosted branch and hardware branch; this source tree is not yet the complete hardware submission.
+
