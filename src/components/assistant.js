@@ -3,11 +3,11 @@ export function mountAssistant(api) {
   shell.className = "assistant-shell";
   shell.setAttribute("aria-label", "Device assistant");
   shell.innerHTML = `
-    <section class="assistant-panel" id="assistant-panel" aria-labelledby="assistant-title" hidden>
+    <section class="assistant-panel" id="assistant-panel" aria-labelledby="assistant-title" tabindex="0" hidden>
       <header class="assistant-header"><span class="assistant-avatar" aria-hidden="true">✦</span>
         <div><h2 id="assistant-title">Smart Assistant</h2><p>Read-only · AWS device data</p></div>
         <button class="icon-button" id="assistant-close" aria-label="Close assistant">×</button></header>
-      <div class="assistant-messages" role="log" aria-label="Conversation" aria-live="polite"></div>
+      <div class="assistant-messages" role="log" aria-label="Conversation" aria-live="polite" tabindex="0"></div>
       <div class="assistant-prompts"><button type="button">Status of both nodes</button><button type="button">Temperature on node-01</button></div>
       <form class="assistant-form"><label class="sr-only" for="assistant-input">Ask about your devices</label>
         <input id="assistant-input" autocomplete="off" maxlength="500" placeholder="Ask about your devices…" required>
@@ -20,6 +20,8 @@ export function mountAssistant(api) {
   const launcher = shell.querySelector(".assistant-launcher");
   const input = shell.querySelector("input");
   const log = shell.querySelector('[role="log"]');
+  const form = shell.querySelector("form");
+  const requestButtons = shell.querySelectorAll('.assistant-prompts button, [type="submit"]');
   let previousFocus;
   function append(text, role) {
     const item = document.createElement("p");
@@ -40,16 +42,20 @@ export function mountAssistant(api) {
     launcher.setAttribute("aria-expanded", "true");
     input.focus();
   }
-  function close() {
+  function close(restoreFocus = true) {
     panel.hidden = true;
     launcher.setAttribute("aria-expanded", "false");
-    (previousFocus?.isConnected ? previousFocus : launcher).focus();
+    if (restoreFocus) (previousFocus?.isConnected ? previousFocus : launcher).focus();
   }
   launcher.addEventListener("click", () => (panel.hidden ? open() : close()));
-  shell.querySelector("#assistant-close").addEventListener("click", close);
+  shell.querySelector("#assistant-close").addEventListener("click", () => close());
   // This is a non-modal panel: normal Tab navigation remains available to the page.
+  // Dismiss without redirecting focus when the user moves back to page content.
+  document.addEventListener("focusin", (event) => {
+    if (!panel.hidden && !shell.contains(event.target)) close(false);
+  });
   shell.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !panel.hidden) {
       close();
       event.stopPropagation();
     }
@@ -57,17 +63,25 @@ export function mountAssistant(api) {
   let busy = false,
     controller,
     generation = 0;
+  function setBusy(value) {
+    busy = value;
+    form.setAttribute("aria-busy", String(value));
+    requestButtons.forEach((button) => { button.disabled = value; });
+  }
   function reset() {
     generation++;
     controller?.abort();
-    busy = false;
+    setBusy(false);
     log.replaceChildren();
     input.value = "";
   }
   document.addEventListener("accountchange", reset);
   async function ask(question) {
     if (busy) return;
-    busy = true;
+    // Move off a prompt/send button before disabling it, but never steal focus
+    // when a request finishes later or after the panel has been dismissed.
+    if (!panel.hidden && [...requestButtons].includes(document.activeElement)) input.focus();
+    setBusy(true);
     controller = new AbortController();
     const current = generation;
     append(question, "user");
@@ -118,12 +132,11 @@ export function mountAssistant(api) {
       }
     } finally {
       if (current === generation) {
-        busy = false;
-        input.focus();
+        setBusy(false);
       }
     }
   }
-  shell.querySelector("form").addEventListener("submit", (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (input.value.trim()) ask(input.value.trim());
   });

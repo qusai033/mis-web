@@ -40,9 +40,13 @@ menu.addEventListener("click", () => {
 });
 navigation.addEventListener("click", (event) => {
   // Close even when a user selects the route they are already viewing.
-  if (!event.target.closest("a")) return;
+  const link = event.target.closest("a");
+  if (!link) return;
   navigation.classList.remove("open");
   menu.setAttribute("aria-expanded", "false");
+  // Selecting the current route emits no hashchange; do not leave keyboard
+  // focus on a link inside the now-hidden mobile navigation.
+  if (link.hash === location.hash) main.focus({ preventScroll: true });
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && navigation.classList.contains("open")) {
@@ -301,7 +305,7 @@ function openSettings(id) {
 function renderSystem() {
   main.innerHTML = `<div class="container section-space">${pageHeader("HOW IT FITS TOGETHER", "One system. Independent nodes.", "Architecture and integration status for the Make It Smart project.")}
     <section class="card"><h2>From sensor to screen</h2><div class="architecture-grid"><article><span>01</span><h3>Sensor nodes</h3><p>2 × Nano 33 BLE<br>Temperature · Humidity · LED</p><b>BLE</b></article><article><span>02</span><h3>Gateway</h3><p>ESP32-S3 required<br>Physical integration pending</p><b>MQTT over TLS</b></article><article><span>03</span><h3>AWS backend</h3><p>IoT Core · DynamoDB<br>Lambda · API Gateway</p><b>HTTPS</b></article><article><span>04</span><h3>Web application</h3><p>Cognito authentication<br>Dashboard · Read-only LLM</p><b>Target architecture</b></article></div></section>
-    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings</td><td>AWS dashboard; source and freshness shown</td></tr><tr><td>Device controls</td><td><span class="pill">Authenticated commands; gateway acknowledgment</span></td></tr><tr><td>Account access</td><td>Cognito sign-in connected</td></tr><tr><td>Device ownership</td><td>Enforced by API; private claim-code registration</td></tr><tr><td>AWS commands</td><td>Commands enabled after API stack update</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Bedrock assistant implemented; live answer validation pending</td></tr></tbody></table></div></section>
+    <section class="card integration-card"><h2>What this version connects</h2><div class="table-container" tabindex="0" role="region" aria-label="System capabilities; scroll to view all columns"><table><thead><tr><th>Capability</th><th>This website</th></tr></thead><tbody><tr><td>Device readings</td><td>AWS dashboard; source and freshness shown</td></tr><tr><td>Device controls</td><td><span class="pill">Authenticated commands; gateway acknowledgment</span></td></tr><tr><td>Account access</td><td>Cognito sign-in connected</td></tr><tr><td>Device ownership</td><td>Enforced by API; private claim-code registration</td></tr><tr><td>AWS commands</td><td>Commands enabled after API stack update</td></tr><tr><td>Five-minute offline recovery</td><td>Requires gateway and AWS verification</td></tr><tr><td>Assistant</td><td>Bedrock assistant implemented; live answer validation pending</td></tr></tbody></table></div></section>
     <section class="card integration-card" id="recovery-panel"></section></div>`;
   disposeLive = mountRecovery(main.querySelector("#recovery-panel"), deviceApi);
 }
