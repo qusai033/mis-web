@@ -65,6 +65,21 @@ void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
       Serial.println("MQTT connected and command subscriptions requested");
       break;
     case MQTT_EVENT_DISCONNECTED: cloudConnected = false; received = 0; break;
+    case MQTT_EVENT_ERROR:
+      if (event->error_handle) {
+        auto error = event->error_handle;
+        Serial.printf(
+          "MQTT error: type=%d tlsError=0x%x stackError=0x%x certFlags=0x%x transportErrno=%d connectReturn=%d\n",
+          error->error_type,
+          error->esp_tls_last_esp_err,
+          error->esp_tls_stack_err,
+          error->esp_tls_cert_verify_flags,
+          error->esp_transport_sock_errno,
+          error->connect_return_code);
+      } else {
+        Serial.println("MQTT error: no ESP-IDF error details available");
+      }
+      break;
     case MQTT_EVENT_PUBLISHED:
       // PUBACK confirms broker receipt, not successful DynamoDB processing.
       xQueueSend(acknowledgments, &event->msg_id, 0); break;
@@ -255,7 +270,7 @@ void loop() {
     clockReady = true;
     Serial.println("NTP synchronized");
   }
-  if (WiFi.status() != WL_CONNECTED && uint32_t(millis() - wifiAt) > 10000) { wifiAt = millis(); WiFi.reconnect(); }
+  if (WiFi.status() != WL_CONNECTED && uint32_t(millis() - wifiAt) > 10000) { wifiAt = millis(); }
   if (!mqtt && bootEpoch && WiFi.status() == WL_CONNECTED) startMqtt();
   bool connected = cloudConnected.load();
   if (uint32_t(millis() - diagnosticsAt) >= 5000) {
