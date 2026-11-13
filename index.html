@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0c234b" />
     <meta
       name="description"
-      content="Make It Smart — a University of Arizona student IoT project. Explore a demo of two sensor nodes, connected controls, and a read-only device assistant."
+      content="Make It Smart — a University of Arizona student IoT project. Monitor two sensor nodes, connected controls, and a read-only device assistant."
     />
     <title>Make It Smart · Sense. Connect. Control.</title>
   </head>
@@ -39,7 +39,6 @@
         >
           <a href="#/" data-route="/">Overview</a
           ><a href="#/dashboard" data-route="/dashboard">Dashboard</a
-          ><a href="#/demo" data-route="/demo">Simulator</a
           ><a href="#/admin" data-route="/admin">System</a
           ><a href="#/references" data-route="/references">Resources</a
           ><a href="#/login" data-route="/login" class="nav-login"
@@ -51,7 +50,7 @@
     <div class="environment-banner">
       <span class="status-dot" aria-hidden="true"></span
       ><strong>AWS device dashboard</strong
-      ><span>EC2 mock data labeled · Simulator available separately</span>
+      ><span>Temperature · Humidity · Device control</span>
     </div>
     <main id="main-content" tabindex="-1"></main>
     <footer class="site-footer">
@@ -67,12 +66,10 @@
         </div>
       </div>
     </footer>
-    <div id="toast" role="status" aria-live="polite" hidden></div>
-    <dialog id="settings-dialog" aria-labelledby="settings-title"></dialog>
     <noscript
-      >This website requires JavaScript to display the interactive
-      demo.</noscript
+      >This website requires JavaScript to display the device dashboard.</noscript
     >
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
+
