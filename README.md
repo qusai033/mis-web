@@ -1,68 +1,64 @@
 # Make It Smart
 
-University of Arizona ECE 413/513 IoT project: two nRF52840 sensor nodes, a required ESP32-S3 gateway and an authenticated website. Hardware integration remains in progress; current cloud tests use an EC2 mock gateway. The previously selected ESP-WROOM-32 is not the required ESP32-S3—confirm the board or obtain instructor approval before claiming compliance.
+University of Arizona ECE 413/513 project: two nRF52840 sensor nodes, an ESP-WROOM-32 gateway, and an authenticated AWS dashboard.
 
-## Current application
+**Website:** https://main.dc7evz86u1m4w.amplifyapp.com  
+**Canonical source branch:** `main`
 
-Plain HTML, CSS and JavaScript modules with Vite; AWS Amplify Auth for Cognito sign-up, sign-in and account recovery.
+## Current system
 
-- AWS dashboard: assigned nodes, latest readings, stale-data labels, authenticated commands and historical telemetry.
-- Add-node form: private expiring claim code, conditional ownership assignment, no takeover of an assigned node.
-- Read-only LLM assistant: Amazon Nova Micro through Bedrock, using server-retrieved authorized latest readings. Model access and live answer acceptance are pending deployment of this change.
-- Administrator recovery log: actual upload parts, accepted/rejected counts, dropped counts and bounded pagination; explicitly allowlisted Cognito subject.
-- Separate explicitly labeled local demo: simulated readings and controls, independent of AWS. The assistant reads AWS data after sign-in even when opened from a demo page.
-- Overview, team names/course levels, system status, references and AI-use disclosure.
+The dashboard displays assigned-device measurements, history, acknowledged controls, settings, and node registration. The read-only Amazon Nova Micro assistant answers from authorized device snapshots. Recovery uploads preserve original measurement times; conditional live-state updates protect the latest state.
 
-AWS API, tables and Lambdas are in **us-east-2**. The assistant invokes the regional Nova Micro model in **us-east-1**. API access tokens stay out of model requests; no model API key is exposed in the frontend.
+Qusai reports the redesigned dashboard, physical controls, repeated reconnect checks, five-minute outage/recovery test, and notification checks completed on November 13, 2026. These are user-reported acceptance results, not hardware tests rerun during repository consolidation. See [current status and consolidation](docs/CONSOLIDATION.md).
 
-## Run and check
+## Source map
 
-Use Node 22.12+ or a newer supported LTS.
+| Directory | Contents |
+| --- | --- |
+| `src/` | Authenticated web application |
+| `backend/` | Device API, assistant, recovery administration, ordered state and monitoring |
+| `firmware/` | Nano node and classic ESP32 gateway firmware, including Jerald's committed MQTT diagnostics |
+| `aws/` | Audit, provisioning, gateway cutover and verification tools |
+| `tools/` | Claim-code preparation and cloud access/command-isolation checks |
+| `docs/` | Setup guides, architecture, submission draft and evidence |
+| `archive/ble-handshake/` | Early BLE experiment, retained for reference; not production firmware |
+
+The local simulation modules remain developer test fixtures; the production app does not import them or offer a simulator route.
+
+## Build and check
+
+Use Node 22.12+ or a compatible newer LTS.
 
 ```bash
 npm ci
-npm run dev
 npm test
-npm run lint
 npm run build
+npx oxlint src tests
 python3 -m unittest discover -s backend/tests -v
+python3 -m unittest discover -s aws/tests -v
+python3 -m unittest discover -s tools/tests -v
+g++ -std=c++11 -Ifirmware/include firmware/tests/protocol_test.cpp -o /tmp/mis-protocol-test
+/tmp/mis-protocol-test
 ```
 
-Build output is `dist/`. Existing public Cognito/API identifiers are configured in src/auth.js and src/device-api.js. No new Amplify variables are needed for the assistant. Deploy backend changes before the frontend; use the guide for each feature. Do not change the hosted branch or CORS origin without updating deployment configuration.
+Run `npm run dev` for local frontend development. Build output is `dist/`. Board builds use the pinned environments in [firmware/platformio.ini](firmware/platformio.ini); see [hardware setup](docs/HARDWARE_SETUP.md). Supply private credentials locally only.
 
-## Setup and handoff
+## Setup and submission
 
-- [Cognito accounts](docs/AUTH_SETUP.md)
-- [Live dashboard](docs/LIVE_DASHBOARD.md), [commands](docs/CONTROL_SETUP.md), [history](docs/HISTORY_SETUP.md)
-- [Node registration and private claim-code provisioning](docs/REGISTRATION_SETUP.md)
-- [Read-only LLM setup and acceptance tests](docs/ASSISTANT_SETUP.md)
-- [Administrator recovery log](docs/RECOVERY_SETUP.md)
-- [API contract](docs/API.md)
-- [Ordered latest state](docs/LIVE_STATE_SETUP.md), [cloud monitoring](docs/MONITORING_SETUP.md), [node freshness](docs/FRESHNESS_SETUP.md)
-- [Team names and pending contribution details](docs/TEAM.md)
-- [Submission evidence and remaining requirements](docs/SUBMISSION_CHECKLIST.md)
+- [Current status and branch consolidation](docs/CONSOLIDATION.md)
+- [Cloud deployment handoff](docs/DEPLOYMENT_HANDOFF.md)
+- [API contract](docs/API.md), [account setup](docs/AUTH_SETUP.md), [node registration](docs/REGISTRATION_SETUP.md)
+- [Hardware protocol](docs/DEVICE_PROTOCOL.md), [hardware setup](docs/HARDWARE_SETUP.md)
+- [Architecture](docs/ARCHITECTURE.md), [submission draft](docs/SUBMISSION_REPORT.md), [submission checklist](docs/SUBMISSION_CHECKLIST.md)
+- [Team contribution worksheet](docs/TEAM.md)
+- [Cloud access checks](docs/CLOUD_ACCESS_CHECK.md)
 
-## Code map
+Older handoff documents retain dated evidence and pending items; the November 13 status in CONSOLIDATION.md supersedes their progress descriptions. Course requirements and team contributions still require team confirmation. The available hardware is ESP-WROOM-32; this repository does not establish instructor approval for any difference from the assignment's ESP32-S3 requirement.
 
-| Path | Responsibility |
-| --- | --- |
-| src/main.js, src/styles.css | Routing, overview, team/reference pages and responsive styling |
-| src/auth.js, src/components/account.js | Cognito account flows |
-| src/device-api.js | Authenticated API requests |
-| src/components/live-dashboard.js, history.js, registration.js | Owned-node dashboard, history and registration |
-| src/components/assistant.js | Persistent assistant panel, plain-text answers and source snapshots |
-| src/demo.js, src/components/chart.js | Separate in-memory demo and charts |
-| backend/read_api.py | Ownership-checked reads, controls, history and registration |
-| backend/assistant.py | Read-only authorized retrieval and Bedrock invocation |
-| backend/build_template.py | Self-contained CloudFormation API template generator |
-| backend/live_state, backend/monitoring | Ordered state and cloud health monitoring |
-| tools/prepare_claim.py | Administrator-only expiring claim-code provisioning |
-| tests, backend/tests | Frontend and backend verification |
+## Deployment and credentials
 
-## Submission status and AI usage
+Amplify serves `main`. The API CloudFormation stack `mis-read-api` uses WebsiteOrigin `https://main.dc7evz86u1m4w.amplifyapp.com` (no slash or fragment); Qusai reports the origin migration working. API resources use us-east-2; the assistant model uses us-east-1. Consolidating these sources does not require deploying backend stacks or flashing hardware.
 
-Cloud authentication, mock telemetry/control/history, recovery, ordered state and alarm emails have user-reported test evidence. Physical BLE routing, the required five-minute powered-gateway outage, firmware consolidation, responsive visual acceptance, contribution percentages and the final documentation/video remain pending. See the checklist for precise status. Local unit tests do not prove hardware or actual LLM behavior.
+Never commit private keys, certificates, passwords, tokens or claim codes. Frontend VITE_* values are public build inputs.
 
-ChatGPT/Codex assisted with planning, code, tests, documentation and deployment instructions. The team deploys, integrates hardware, reviews the implementation and must explain the submitted work. See the Resources page for external references and disclosure. CSS/SVG visuals use no external imagery or font service.
-
-Never commit private keys, certificates, AWS credentials, passwords or claim codes. Frontend VITE_* variables are public build inputs. Merge reviewed feature work into main for final submission after reconciling the currently hosted branch and hardware branch; this source tree is not yet the complete hardware submission.
+ChatGPT/Codex assisted with planning, implementation, tests and documentation. The team integrates, reviews and demonstrates the system. Preserve the website Resources disclosure and confirm actual contribution percentages before submission.

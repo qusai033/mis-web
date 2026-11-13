@@ -39,3 +39,8 @@ Requires a valid browser-client Cognito access token **and** an exact subject ma
 Optional `nextToken` is the opaque cursor returned by the previous page; no other query parameters are accepted. Returns `{ records, nextToken, pageSize: 50, fetchedAt }`. Each row contains batchId, gatewayId, part/parts, outageStart/outageEnd, uploadedAt/processedAt, accepted, droppedCount, recordedRejections and rejectionsMayBeTruncated. Missing/invalid numeric fields are null. Raw rejection details are not returned. A capped rejection list is not an exact total. Dropped counts may repeat across parts.
 
 One bounded DynamoDB Scan per request; page order is sorted locally, not guaranteed globally newest. The browser loads at most ten pages and labels partial results. 401 unauthenticated, 403 not administrator, 400 invalid cursor/parameters, 503 database unavailable. No writes or device control. See [deployment and acceptance](RECOVERY_SETUP.md).
+
+## Repeatable cloud access checks
+
+Use [the cloud access check](CLOUD_ACCESS_CHECK.md) to verify the existing owner/admin and unassigned second account against the deployed read routes, with optional assistant checks. It saves a redacted report and never submits device commands or registration requests. Local tests do not establish a live AWS pass.
+
