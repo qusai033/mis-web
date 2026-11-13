@@ -1,0 +1,170 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Conditional latest live state writer",
+  "Resources": {
+    "Logs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 14
+      }
+    },
+    "Failures": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "MessageRetentionPeriod": 1209600,
+        "SqsManagedSseEnabled": true
+      }
+    },
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "WriteLatestState",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/mis_device_state"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Logs",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:SendMessage"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Failures",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Function": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Timeout": 15,
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "Role",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Variables": {
+            "STATE_TABLE": "mis_device_state"
+          }
+        },
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "Logs"
+          }
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Latest live state only. History remains a separate IoT rule action.\"\"\"\nimport json\nimport os\nimport re\nimport time\nfrom decimal import Decimal\n\n\ndef state_table():\n    import boto3\n    return boto3.resource('dynamodb').Table(os.environ['STATE_TABLE'])\n\n\ndef handler(event, context):\n    item = json.loads(json.dumps(event, allow_nan=False), parse_float=Decimal)\n    ts = item.get('ts')\n    now = int(time.time() * 1000)\n    if (item.get('kind') != 'telemetry' or item.get('source') != 'live'\n            or type(item.get('v')) is not int or item['v'] != 1\n            or not re.fullmatch(r'node-[0-9]{2}', str(item.get('deviceId', '')))\n            or not re.fullmatch(r'gw-[A-Za-z0-9-]{1,40}', str(item.get('gatewayId', '')))\n            or type(ts) is not int or not now - 86400000 <= ts <= now + 60000\n            or not isinstance(item.get('readings'), dict)\n            or not isinstance(item.get('state'), dict)):\n        raise ValueError('Invalid live telemetry envelope or timestamp')\n    try:\n        state_table().put_item(\n            Item=item,\n            ConditionExpression='attribute_not_exists(#device) OR #ts < :incoming',\n            ExpressionAttributeNames={'#device': 'deviceId', '#ts': 'ts'},\n            ExpressionAttributeValues={':incoming': ts})\n    except Exception as exc:\n        if getattr(exc, 'response', {}).get('Error', {}).get('Code') != 'ConditionalCheckFailedException':\n            raise  # Infrastructure failures must be retried, not mislabeled as stale.\n        status = 'ignored_not_newer'\n    else:\n        status = 'updated'\n    print(json.dumps({'deviceId': item['deviceId'], 'ts': ts, 'status': status}))\n    return {'deviceId': item['deviceId'], 'ts': ts, 'status': status}\n"
+        }
+      }
+    },
+    "InvokeConfig": {
+      "Type": "AWS::Lambda::EventInvokeConfig",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Function"
+        },
+        "Qualifier": "$LATEST",
+        "MaximumRetryAttempts": 2,
+        "MaximumEventAgeInSeconds": 3600,
+        "DestinationConfig": {
+          "OnFailure": {
+            "Destination": {
+              "Fn::GetAtt": [
+                "Failures",
+                "Arn"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Permission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Function"
+        },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "iot.amazonaws.com",
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        },
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:rule/mis_live"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "FunctionArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Function",
+          "Arn"
+        ]
+      }
+    },
+    "FunctionName": {
+      "Value": {
+        "Ref": "Function"
+      }
+    },
+    "LogGroup": {
+      "Value": {
+        "Ref": "Logs"
+      }
+    },
+    "FailureQueueUrl": {
+      "Value": {
+        "Ref": "Failures"
+      }
+    }
+  }
+}
