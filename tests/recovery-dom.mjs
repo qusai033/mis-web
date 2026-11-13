@@ -7,7 +7,7 @@ const root=document.querySelector('main'), tick=()=>new Promise(r=>setTimeout(r,
 let requests=[];
 const dispose=mountRecovery(root,{recovery:(token,signal)=>new Promise((resolve,reject)=>requests.push({token,signal,resolve,reject}))});
 requests[0].resolve({records:[{batchId:'<img src=x onerror=alert(1)>',part:1,parts:2,gatewayId:'gw-mock',processedAt:100,accepted:4,recordedRejections:50,rejectionsMayBeTruncated:true,droppedCount:2}],nextToken:'next',fetchedAt:200});
-await tick();assert.equal(root.querySelector('img'),null);assert.match(root.textContent,/EC2 mock/);assert.match(root.textContent,/50\+/);assert.match(root.textContent,/Partial results/);
+await tick();assert.equal(root.querySelector('img'),null);assert.match(root.textContent,/Test source/);assert.match(root.textContent,/50\+/);assert.match(root.textContent,/Partial results/);
 root.querySelector('[data-more]').click();root.querySelector('[data-more]').click();assert.equal(requests.length,2);assert.equal(requests[1].token,'next');
 requests[1].resolve({records:[{batchId:'new',part:1,parts:1,processedAt:300}],nextToken:null,fetchedAt:400});
 await tick();assert.match(root.querySelector('tbody tr').textContent,/new/);assert.equal(root.querySelectorAll('tbody tr').length,2);assert.match(root.textContent,/Scan finished/);
@@ -17,3 +17,4 @@ root.querySelector('[data-refresh]').click();document.dispatchEvent(new dom.wind
 assert.equal(requests[3].signal.aborted,true);requests[3].resolve({records:[{batchId:'private-old'}],nextToken:null});await tick();assert.equal(root.textContent.includes('private-old'),false);assert.match(root.textContent,/Sign in to view/);
 root.querySelector('[data-refresh]').click();dispose();assert.equal(requests[4].signal.aborted,true);requests[4].resolve({records:[{batchId:'late'}]});await tick();assert.equal(root.querySelector('tbody').textContent,'');
 console.log('PASS recovery paging, partial labels, text escaping, denial clearing, logout and disposal races');
+

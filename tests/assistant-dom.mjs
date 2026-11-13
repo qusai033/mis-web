@@ -50,7 +50,7 @@ resolve({
 await tick();
 assert.match(log.textContent, /<img/);
 assert.equal(log.querySelector("img"), null);
-assert.match(log.textContent, /node-01: EC2 mock; STALE/);
+assert.match(log.textContent, /node-01: Test source; STALE/);
 assert.match(log.textContent, /23 °C/);
 submit();
 document.dispatchEvent(new dom.window.Event("accountchange"));
@@ -68,3 +68,4 @@ assert.equal(log.textContent.includes("old account"), false);
 console.log(
   "PASS assistant duplicate guard, plain-text rendering, source display, account-change abort and no fallback",
 );
+

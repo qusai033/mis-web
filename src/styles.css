@@ -2295,3 +2295,41 @@ dialog footer {
 .recovery-table caption { text-align: left; padding: 10px 0; font-weight: 600; }
 .recovery-table td:first-child { max-width: 230px; overflow-wrap: anywhere; }
 .recovery-note { font-size: 13px; line-height: 1.7; }
+
+
+/* Live workspace uses the sensor-card layout with authenticated controls. */
+.live-workspace .page-header { align-items:flex-start; }
+.live-workspace .page-actions { flex-wrap:wrap; }
+.live-workspace .summary-grid:empty { display:none; }
+.live-workspace .summary-grid strong { overflow-wrap:anywhere; padding-right:12px; }
+.live-workspace .device-card fieldset { border:0; margin:0; padding:0; min-width:0; }
+.live-workspace .node-control strong { font-size:14px; }
+.live-workspace .node-control p, .live-workspace .threshold-summary,
+.live-workspace .command-status, .live-workspace .node-footer,
+.live-workspace .metric-caption, .live-workspace .meta { font-size:12px; }
+.live-workspace .segmented-control button { min-height:44px; font-size:13px; }
+.live-workspace .output-toggle { width:58px; height:44px; padding:8px; flex-shrink:0; }
+.live-workspace .output-toggle > span { width:28px; height:28px; }
+.live-workspace .output-toggle[aria-checked="true"] > span { transform:translateX(14px); }
+.live-workspace button:disabled { cursor:not-allowed; opacity:.5; }
+.live-workspace .metrics strong { font-size:clamp(25px,3vw,42px); }
+.live-workspace .node-footer { flex-wrap:wrap; gap:8px; }
+.live-trend { min-height:160px; }
+.live-trend .history-chart { margin:12px 0; }
+.live-trend h3, .live-trend .history-chart > .meta { display:none; }
+.live-trend .history-axis { font-size:10px; }
+.live-settings { width:min(520px,calc(100vw - 32px)); max-height:85vh; overflow:auto; border:1px solid var(--line); border-radius:16px; padding:28px; color:var(--navy); }
+.live-settings::backdrop { background:#0c234b88; }
+.live-settings header, .live-settings footer { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.live-settings h2 { font-size:22px; }
+.live-settings button { min-height:44px; cursor:pointer; }
+.live-settings [data-close] { border:0; background:#f2f4f8; border-radius:8px; padding:10px 16px; color:var(--navy); }
+.registration label:has(input[type="checkbox"]) { display:flex; align-items:center; gap:10px; }
+.registration input[type="checkbox"] { width:20px; height:20px; margin:0; }
+@media(max-width:700px) {
+  .live-workspace .dashboard-bottom { grid-template-columns:1fr; }
+  .live-workspace .page-header { display:block; }
+  .live-workspace .page-actions { margin-top:20px; }
+  .live-workspace .device-card { padding:20px; }
+  .live-workspace .dashboard-section-heading { flex-wrap:wrap; }
+}

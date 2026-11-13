@@ -44,7 +44,7 @@ export function createAccountController(api) {
       <p class="account-message" role="status" aria-live="polite">${escape(message)}</p>
       ${user ? `<p>Signed in as <strong>${escape(user.signInDetails?.loginId || user.username)}</strong>.</p><a class="button button-primary" href="#/dashboard">Open dashboard ↗</a><button class="button button-subtle" data-action="logout" ${busy?'disabled':''}>Sign out</button>` : `<form><fieldset ${busy?'disabled':''}>${inputs}<button class="button button-primary" type="submit">${busy?'Please wait…':buttons[current]}</button></fieldset></form>
       <div class="account-actions">${current==='login'?'<button data-view="signup">Create account</button><button data-view="reset">Forgot password?</button><button data-view="confirm">Confirm an account</button>':'<button data-view="login">Back to sign in</button>'}${current==='confirm'?'<button data-action="resend">Resend code</button>':''}</div>`}
-      <a class="account-demo" href="#/demo">Explore the simulator ↗</a>`;
+      <a class="account-demo" href="#/dashboard">Open your dashboard ↗</a>`;
     root.querySelectorAll('button').forEach(b => { b.disabled = busy; });
     root.querySelector('form')?.addEventListener('submit', submit);
     if (root.querySelector('#password-guidance')) root.querySelector('[name="password"]').setAttribute('aria-describedby','password-guidance');
@@ -150,3 +150,4 @@ export function createAccountController(api) {
     },
   };
 }
+

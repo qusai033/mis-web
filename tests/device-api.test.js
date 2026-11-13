@@ -21,7 +21,7 @@ test('API rejection is surfaced without falling back to demo values',async()=>{
 test('stale and invalid readings are explicit and untrusted values are escaped',()=>{
   const result={stale:true,reason:'old_reading',sample:{ts:1792625214962,readings:{temperatureC:23.6,humidityPct:null},state:{mode:'<script>'}}};
   const html=readingCard({deviceId:'node-01',gatewayId:'gw-mock'},result);
-  assert.match(html,/STALE READING/);assert.match(html,/EC2 mock source/);assert.match(html,/23.6 °C/);assert.match(html,/Unavailable/);assert.equal(html.includes('<script>'),false);
+  assert.match(html,/STALE READING/);assert.match(html,/Test source/);assert.match(html,/23.6 °C/);assert.match(html,/Unavailable/);assert.equal(html.includes('<script>'),false);
   result.sample.sensorValid=false;assert.equal(readingCard({deviceId:'node-01'},result).includes('23.6'),false);
 });
 test('commands POST JSON with access token and caller request ID',async()=>{
@@ -61,3 +61,4 @@ test('admin recovery uses access token and encoded pagination cursor',async()=>{
  await api.recovery('x+/=');assert.match(sent.url,/\/admin\/recovery\?nextToken=x%2B%2F%3D$/);
  assert.equal(sent.opts.method,'GET');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(sent.opts.cache,'no-store');
 });
+

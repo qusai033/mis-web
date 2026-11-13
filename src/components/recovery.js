@@ -17,7 +17,7 @@ export function recoveryRows(records) {
   return records
     .map(
       (r) =>
-        `<tr><td>${escape(r.batchId)}<br><small>Part ${escape(r.part)} of ${escape(r.parts)}</small></td><td>${escape(r.gatewayId)}${r.gatewayId === "gw-mock" ? "<br><small>EC2 mock</small>" : ""}</td><td>${escape(date(r.outageStart))}<br>to ${escape(date(r.outageEnd))}</td><td>${escape(r.accepted)}</td><td>${escape(r.recordedRejections)}${r.rejectionsMayBeTruncated ? "+" : ""}</td><td>${escape(r.droppedCount)}</td><td>${escape(date(r.processedAt))}</td></tr>`,
+        `<tr><td>${escape(r.batchId)}<br><small>Part ${escape(r.part)} of ${escape(r.parts)}</small></td><td>${escape(r.gatewayId)}${r.gatewayId === "gw-mock" ? "<br><small>Test source</small>" : ""}</td><td>${escape(date(r.outageStart))}<br>to ${escape(date(r.outageEnd))}</td><td>${escape(r.accepted)}</td><td>${escape(r.recordedRejections)}${r.rejectionsMayBeTruncated ? "+" : ""}</td><td>${escape(r.droppedCount)}</td><td>${escape(date(r.processedAt))}</td></tr>`,
     )
     .join("");
 }
@@ -121,3 +121,4 @@ export function mountRecovery(root, api) {
     document.removeEventListener("accountchange", onAccount);
   };
 }
+

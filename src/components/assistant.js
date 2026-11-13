@@ -106,7 +106,7 @@ export function mountAssistant(api) {
               (s) =>
                 s.deviceId +
                 ": " +
-                (s.simulated ? "EC2 mock" : "gateway " + s.gatewayId) +
+                (s.simulated ? "Test source" : "gateway " + s.gatewayId) +
                 "; " +
                 (s.stale ? "STALE (" + s.reason + ")" : "recent") +
                 "; temperature " +
@@ -147,3 +147,4 @@ export function mountAssistant(api) {
     );
   return { open };
 }
+
