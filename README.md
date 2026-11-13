@@ -16,7 +16,7 @@ Qusai reports the redesigned dashboard, physical controls, repeated reconnect ch
 | Directory | Contents |
 | --- | --- |
 | `src/` | Authenticated web application |
-| `backend/` | Device API, assistant, recovery administration, ordered state and monitoring |
+| `backend/` | Device API, assistant, recovery ingestion/administration, ordered state and monitoring |
 | `firmware/` | Nano node and classic ESP32 gateway firmware, including Jerald's committed MQTT diagnostics |
 | `aws/` | Audit, provisioning, gateway cutover and verification tools |
 | `tools/` | Claim-code preparation and cloud access/command-isolation checks |
@@ -45,6 +45,7 @@ Run `npm run dev` for local frontend development. Build output is `dist/`. Board
 
 ## Setup and submission
 
+- [Captured recovery-ingest Lambda and recorded AWS settings](backend/recovery_ingest/README.md)
 - [Current status and branch consolidation](docs/CONSOLIDATION.md)
 - [Cloud deployment handoff](docs/DEPLOYMENT_HANDOFF.md)
 - [API contract](docs/API.md), [account setup](docs/AUTH_SETUP.md), [node registration](docs/REGISTRATION_SETUP.md)

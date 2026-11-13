@@ -30,7 +30,7 @@ Earlier pasted access and command-isolation outputs passed. Earlier assistant ex
 - Confirm team responsibilities and component percentages in TEAM.md.
 - Confirm the board requirement/substitution with the course instructor; ESP-WROOM-32 is not ESP32-S3.
 - Record exact flashed firmware version and wiring.
-- Capture any deployed source absent from Git, notably the standalone recovery-ingest Lambda, before claiming a fully reproducible AWS source archive.
+- The standalone recovery-ingest source was captured from Qusai's pasted deployed handler on November 13, 2026; see ../backend/recovery_ingest/README.md. An independent AWS code hash/configuration export and reconciliation of any other missing deployed resources remain needed before claiming a fully reproducible AWS source archive.
 - Review historical handoff/report text against this current status before final submission.
 - Delete merged source branches after verifying this consolidation landed; disconnect old Amplify branch deployments independently. Keep main.
 
@@ -39,3 +39,7 @@ No new live AWS tests, firmware flashing or physical measurements are claimed by
 ## Local consolidation validation
 
 23 frontend unit tests, 76 backend tests, 2 AWS-tool tests, 28 tool tests, all 9 DOM scripts, scoped frontend lint, the production build, and host C++ protocol tests passed. These use local fixtures, not live AWS/hardware. The generated API template was refreshed to remove one extra trailing newline in its embedded read_api.py; resource definitions and executable logic did not change. Board-specific PlatformIO compilation was not rerun.
+
+## Recovery-ingest capture
+
+Added the user-supplied deployed handler without functional edits at backend/recovery_ingest/handler.py, with recorded configuration and known validation limits. Five isolated contract tests passed using fake DynamoDB tables and a fixed clock. No live AWS calls, IAM changes or Lambda deployments were performed.
