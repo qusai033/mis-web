@@ -22,3 +22,15 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+
+# Firmware builds and credentials
+.pio/
+**/secrets.h
+certs/
+*.pem
+*.key
+*.crt
+*.csr
+aws-audit*.json
+__pycache__/
