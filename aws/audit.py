@@ -13,7 +13,6 @@ TABLES = {
     'mis_gateways': [('gatewayId', 'HASH', 'S')],
 }
 
-
 def attempt(fn):
     try:
         return fn()
