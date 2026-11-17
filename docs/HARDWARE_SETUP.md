@@ -2,7 +2,7 @@
 
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
-This package adds firmware; it does not yet connect the website to AWS. The website remains in demo mode. Read `SUBMISSION_CHECKLIST.md` for remaining work and `AWS_SETUP.md` for the cloud steps.
+The website is deployed from main. See [firmware baseline](FIRMWARE_BASELINE.md) for the current source and reconnect checks.
 
 ## 1. Confirm the physical setup
 
@@ -22,7 +22,7 @@ The gateway needs a **2.4 GHz personal Wi-Fi network** (SSID/password). A phone 
 
 ## 2. Get the code and build tools
 
-1. Open the hardware branch of `qusai033/mis-web` on GitHub.
+1. Open the main branch of `qusai033/mis-web` on GitHub.
 2. Select **Code → Download ZIP**, unzip it, and keep the whole folder together.
 3. On the computer connected to the boards, install VS Code and the official **PlatformIO IDE** extension.
 4. In PlatformIO, open the repository's **`firmware`** folder. Its `platformio.ini` defines the builds.
@@ -78,7 +78,7 @@ First select **gateway → General → Build**. This can compile with `secrets.e
 2. Connect the gateway USB cable.
 3. Select **gateway → General → Upload**.
 4. Open the serial monitor at 115200 baud.
-5. Expected progress: `BLE acquisition started`, connections to both node IDs, `NTP synchronized`, then `MQTT connected`.
+5. Expected progress: Wi-Fi and NTP, then MQTT connection and BLE startup, then BLE connections to both node IDs.
 6. Every five seconds, the status line shows Wi-Fi/MQTT connectivity, queued readings, in-flight count, and dropped count.
 
 Use a USB data cable and select the board's COM/serial port. Upload speed is set to 115200 for reliability. If the uploader stays on `Connecting...`, hold BOOT, press/release EN (RESET), then release BOOT once writing begins. Close the serial monitor before uploading. If no port appears, check the cable and install the driver matching the board's USB-to-UART chip; do not assume its chip model from the USB-C connector.
@@ -89,9 +89,9 @@ Use a USB data cable and select the board's COM/serial port. Upload speed is set
 - BLE is binary v2 in this package. Install both new Nano firmware and new gateway firmware together. Earlier JSON-over-BLE sketches are not compatible. AWS JSON/topics remain v1.
 - Gateway polls connected nodes, deduplicates unchanged sequence numbers, and timestamps samples when received. It scans again for disconnected nodes.
 - BLE acquisition runs separately from the Wi-Fi/TLS publisher. A powered gateway continues collecting during a Wi-Fi outage.
-- RAM stores 512 readings, nominally more than 21 minutes at two readings every five seconds. Command-generated state updates also use space. Full buffers drop the newest reading and increment a visible counter.
-- Initial NTP synchronization is required before TLS. Samples received before synchronization are reconstructed from monotonic uptime and labeled `tsSource=uptime`.
-- Recovered records are uploaded in arrays of up to ten, preserving receipt timestamps. Each upload is an independently identified one-part batch. The original cloud recovery Lambda must store them only as history.
+- RAM stores 128 readings, nominally about 5 minutes 20 seconds at two readings every five seconds. Command-generated state updates also use space. Full buffers drop the newest reading and increment a visible counter.
+- Initial NTP synchronization and MQTT connection are required before BLE startup. The gateway cannot collect readings during an outage that starts before this initial connection.
+- Recovered records are uploaded in arrays of up to five, preserving receipt timestamps. Each upload is an independently identified one-part batch. The original cloud recovery Lambda must store them only as history.
 - The gateway keeps an upload until QoS 1 PUBACK. That proves broker receipt only; verify DynamoDB and Lambda separately.
 - Buffering survives network outages, **not power loss or reset**. This meets the brief's powered-gateway outage scope; do not reset/power off the gateway during the demo.
 - Gateway checks topic/device identity and command expiry before writing to one BLE node. Node reports the command result in telemetry; a successful publish is not proof of execution.

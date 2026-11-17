@@ -2,7 +2,7 @@
 
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
-**Status:** cloud/mock implementation demonstrated; physical integration and final evidence pending. Prepared October 28, 2026. The team must review this draft, complete marked items and retain the distinction between mock and physical evidence.
+**Status:** team-reported physical integration; serial/AWS evidence for repeated recovery and final artifacts still need review. Historical mock results below are separate.
 
 ## Team and project purpose
 
@@ -18,9 +18,9 @@ Live telemetry is written to history and to a conditional latest-state Lambda. T
 
 The assistant is a separate Lambda with no database write or MQTT publish permissions. It retrieves only owned node-01/node-02 records, sends projected readings/state and the question to Nova Micro, and displays an independent server source snapshot beside the answer. Each question is independent. It is not a forecasting model, a general diagnostic tool or an actuator controller.
 
-## Implemented source and unfinished physical work
+## Implemented source and physical verification
 
-Web/cloud functions, API infrastructure, monitoring and browser components are in the hosted source branch reviewed at `300cd080b8c9084c6acd2f6988fbf7314a17c31a`. Hardware source is in unmerged PR 2 at `92587bac87f338692b1f63fd9e6a89a7d98f37a6`. Its classic ESP32 profile does not establish compatibility with the assignment's required ESP32-S3. The final board decision, Nano/gateway builds, wiring and physical acceptance are outstanding. The running mock and deployed recovery handler also need to be captured in the final source archive.
+Web, cloud and firmware source are available on main. The [firmware baseline](FIRMWARE_BASELINE.md) records the hardware branch revision, expected startup and tests still needed. Classic ESP32 (ESP-WROOM-32) is the reported gateway; instructor approval for substituting it for ESP32-S3 is not recorded.
 
 **Complete before submission:** actual board/module names, wiring figure, firmware build logs, five-minute physical recovery result, evidence filenames, video links, contribution matrix and final source commit.
 
@@ -68,7 +68,7 @@ ChatGPT/Codex assisted with planning, source generation, troubleshooting, tests,
 
 | Artifact | Final value |
 | --- | --- |
-| Deployed website | https://codex-cognito-account-access.dc7evz86u1m4w.amplifyapp.com (recheck at submission) |
+| Deployed website | https://main.dc7evz86u1m4w.amplifyapp.com (recheck at submission) |
 | Final source commit / archive | TBD |
 | Hardware wiring figure | TBD |
 | Five-minute physical recovery evidence | TBD |

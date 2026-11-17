@@ -16,8 +16,8 @@ export function readingCard(device, result, pending, points = [], paused = false
   return `<article class="device-card live-device" data-node="${id}" data-control-device="${id}">
     <header><div class="device-title"><span class="device-icon" aria-hidden="true">◉</span><div><h2>${escape(device.name || device.deviceId)}</h2><p>${id} · ${escape(device.gatewayId || 'Unassigned gateway')}</p></div></div><button type="button" class="icon-button" data-settings ${disabled} aria-label="Settings for ${id}">⚙</button></header>
     <div class="device-status"><span class="pill">${status}</span><span class="node-output ${state?.output==='on'?'is-on':''}">Output: ${escape(state?.output || 'Unavailable')}</span></div>
-    ${result.error || stale || invalid ? `<p class="live-warning">${escape(result.error || (invalid?'The sensor reported an invalid reading.':reasons[result.reason] || 'Reading is not current. Controls are unavailable.'))}</p>`:''}
-    ${device.gatewayId==='gw-mock'?'<p class="live-warning">Test source — this is not a physical sensor.</p>':''}
+    <p class="live-warning" ${result.error || stale || invalid?'':'hidden'}>${escape(result.error || (invalid?'The sensor reported an invalid reading.':reasons[result.reason] || 'Reading is not current. Controls are unavailable.'))}</p>
+    <p class="live-warning" ${device.gatewayId==='gw-mock'?'':'hidden'}>Test source — this is not a physical sensor.</p>
     <div class="metrics"><div><span class="metric-label">Temperature</span><strong>${invalid?'Unavailable':number(sample?.readings?.temperatureC,' °C')}</strong><span class="metric-caption">Ambient temperature</span></div><div><span class="metric-label">Humidity</span><strong>${invalid?'Unavailable':number(sample?.readings?.humidityPct,' %')}</strong><span class="metric-caption">Relative humidity</span></div></div>
     <div class="chart-title"><span>TEMPERATURE TREND</span><span>Last 30 observed samples</span></div><div class="live-trend">${trend}</div>
     <fieldset ${disabled}><legend class="sr-only">Controls for ${id}</legend>
@@ -26,7 +26,7 @@ export function readingCard(device, result, pending, points = [], paused = false
     </fieldset>
     <div class="threshold-summary">Auto threshold: ≥ ${number(state?.settings?.tempThresholdC,'°C')} or ≥ ${number(state?.settings?.humidityThresholdPct,'% RH')}</div>
     <p class="control-result command-status" role="status">${escape(pending?.error || labels[pending?.status] || 'State reported by the node. Commands wait for acknowledgment.')}</p>
-    ${pending?.retry?`<button class="button button-subtle" data-retry ${paused || stale?'disabled':''}>Check/retry same request</button>`:''}
+    <button class="button button-subtle" data-retry ${pending?.retry?'':'hidden'} ${paused || stale || result.error?'disabled':''}>Check/retry same request</button>
     <footer class="node-footer"><span>Measured · local time</span><time>${escape(measured)}</time></footer>
     <dialog class="live-settings" aria-label="Settings for ${id}"><form class="threshold-form"><header><h2>Automatic control settings</h2><button type="button" data-close aria-label="Close settings">×</button></header><p>${id} · Output turns on when either threshold is reached.</p><label>Temperature threshold (°C)<input name="temp" type="number" min="10" max="40" step="0.01" value="${escape(state?.settings?.tempThresholdC ?? '')}" required></label><label>Humidity threshold (% RH)<input name="humidity" type="number" min="10" max="95" step="0.01" value="${escape(state?.settings?.humidityThresholdPct ?? '')}" required></label><footer><button type="button" data-close>Cancel</button><button class="button button-primary" type="submit" ${disabled}>Save thresholds</button></footer></form></dialog>
   </article>`;
@@ -43,8 +43,32 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
     events.unshift({message,time:new Date().toLocaleTimeString()});events=events.slice(0,12);
     root.querySelector('#activity-list').innerHTML=events.map(e=>`<li><span class="activity-dot"></span><p>${escape(e.message)}</p><time>${escape(e.time)}</time></li>`).join('');
   }
+  // Card markup has a stable structure. Only the chart subtree is replaced.
+  function updateCard(target, next) {
+    if (target.matches('dialog[open] input')) return;
+    for (const attr of [...target.attributes]) {
+      if (attr.name !== 'open' && !next.hasAttribute(attr.name)) target.removeAttribute(attr.name);
+    }
+    for (const attr of next.attributes) {
+      if (target.getAttribute(attr.name) !== attr.value) target.setAttribute(attr.name, attr.value);
+    }
+    if (target.matches('input')) target.value=next.value;
+    else if (target.matches('.live-trend')) {
+      if (target.innerHTML!==next.innerHTML) target.innerHTML=next.innerHTML;
+    } else if (next.children.length) {
+      [...target.children].forEach((child,i)=>updateCard(child,next.children[i]));
+    } else if (target.textContent!==next.textContent) target.textContent=next.textContent;
+  }
   function paint(){
-    cards.innerHTML=latest.map(([d,r])=>readingCard(d,r,pending.get(d.deviceId),samples.get(d.deviceId) || [],paused)).join('');bindControls();
+    const mounted=new Map([...cards.children].map(card=>[card.dataset.node,card]));
+    const template=document.createElement('template');
+    for (const [d,r] of latest) {
+      template.innerHTML=readingCard(d,r,pending.get(d.deviceId),samples.get(d.deviceId) || [],paused);
+      const next=template.content.firstElementChild, existing=mounted.get(d.deviceId);
+      if (existing) { updateCard(existing,next); mounted.delete(d.deviceId); }
+      else { cards.append(next); bindControls(next); }
+    }
+    for (const obsolete of mounted.values()) obsolete.remove();
     const recent=latest.filter(([,r])=>!r.error && !r.stale && r.sample && Number.isFinite(r.sample.ts) && Date.now()-r.sample.ts<=30000 && r.sample.ts<=Date.now()+5000).length;
     root.querySelector('#live-summary').innerHTML=`<div><span class="summary-symbol">◉</span><strong>${latest.length} ${latest.length===1?'node':'nodes'}</strong><small>Assigned to your account</small></div><div><span class="summary-symbol">◷</span><strong>${paused?'Paused':recent+' recent'}</strong><small>${paused?'Display updates paused':'Readings within 30 seconds'}</small></div><div><span class="summary-symbol">▦</span><strong>${escape([...new Set(latest.map(([d])=>d.gatewayId).filter(Boolean))].join(', ') || '—')}</strong><small>Assigned gateway</small></div><div><span class="summary-symbol">↗</span><strong>us-east-2</strong><small>AWS region</small></div>`;
   }
@@ -56,15 +80,14 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
   async function load() {
     if (disposed || busy || submitting) return;
     busy=true;button.disabled=true;pauseButton.disabled=true;status.textContent='Loading your device readings…';
-    // Do not leave previous readings looking fresh during a failed refresh.
-    cards.replaceChildren();controller=new AbortController();
+    controller=new AbortController();
     try {
       const devices=await api.list(controller.signal);
       const results=[];
       // Bounded concurrency for the small project API throttle limits.
       for (const device of devices) {
         try { results.push(await api.state(device.deviceId,controller.signal)); }
-        catch(e) { if (e.name==='AbortError' || [401,403].includes(e.status)) throw e; results.push({error:e.message}); }
+        catch(e) { if (e.name==='AbortError' || [401,403].includes(e.status)) throw e; results.push({error:e.message,...(e.status!==404 && {sample:latest.find(([d])=>d.deviceId===device.deviceId && d.gatewayId===device.gatewayId)?.[1].sample})}); }
       }
       if(disposed)return;
       for (const device of devices) {
@@ -100,7 +123,12 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
       status.textContent=devices.length ? `Checked AWS at ${new Date().toLocaleTimeString()}. Measurement times are shown below.` : 'No devices are assigned to this account yet.';
     } catch(e) {
       if(disposed || e.name==='AbortError')return;
-      cards.replaceChildren();latest=[];samples.clear();events=[];root.querySelector('#live-summary').replaceChildren();root.querySelector('#activity-list').replaceChildren();historyCleanup?.();historyCleanup=null;historyKey='';
+      if ([401,403].includes(e.status)) {
+        cards.replaceChildren();latest=[];samples.clear();events=[];root.querySelector('#live-summary').replaceChildren();root.querySelector('#activity-list').replaceChildren();historyCleanup?.();historyCleanup=null;historyKey='';
+      } else {
+        latest=latest.map(([d,r])=>[d,{...r,error:'Refresh failed. Showing the last received reading; controls are unavailable.'}]);
+        paint();
+      }
       status.textContent=e.message === 'Failed to fetch' ? 'Could not reach the API. Check your connection or the allowed website origin (CORS).' : e.message;
       if([401,403].includes(e.status)) {
         const link=document.createElement('a');link.href='#/login';link.textContent=' Sign in';status.append(link);
@@ -113,7 +141,7 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
     clearTimeout(timer);
     if(paused)return;
     const waiting=[...pending.values()].some(p=>!['applied','rejected','unconfirmed','failed'].includes(p.status));
-    timer=setTimeout(()=>{if(!document.hidden && !cards.querySelector('dialog[open]') && (waiting || !cards.contains(document.activeElement))) load();else schedule();},waiting?2500:15000);
+    timer=setTimeout(()=>{if(!document.hidden) load();else schedule();},waiting?2500:15000);
   }
   async function send(deviceId,action,params,retry=false) {
     if (disposed || submitting || busy || paused) return;
@@ -124,7 +152,7 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
     clearTimeout(timer);submitting=true;pauseButton.disabled=true;
     let p=pending.get(deviceId);
     if (!retry) { p={body:{requestId:crypto.randomUUID(),action,params},status:'sending',deadline:Date.now()+75000};pending.set(deviceId,p); }
-    cards.querySelectorAll('fieldset,button').forEach(el=>el.disabled=true);
+    paint();
     activity(`${deviceId}: ${action || p.body.action} requested; awaiting confirmation.`);
     status.textContent='Sending command; waiting for node confirmation.';
     try { Object.assign(p,await api.command(deviceId,p.body,controller.signal),{retry:false,error:null}); }
@@ -134,16 +162,14 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
       p.error=e.message + (p.retry ? ' Delivery may have occurred. Use the same-request retry to check safely.' : '');
     } finally { submitting=false;if(!disposed)load(); }
   }
-  function bindControls() {
-    cards.querySelectorAll('[data-control-device]').forEach(section=>{
+  function bindControls(section) {
       const deviceId=section.dataset.controlDevice;
       section.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>send(deviceId,b.dataset.action,b.dataset.action==='set_mode'?{mode:b.dataset.value}:{output:b.dataset.value})));
       const modal=section.querySelector('dialog');
       section.querySelector('[data-settings]')?.addEventListener('click',()=>modal.showModal());
       section.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>modal.close()));
       section.querySelector('[data-retry]')?.addEventListener('click',()=>send(deviceId,null,null,true));
-      section.querySelector('form')?.addEventListener('submit',event=>{event.preventDefault();if(!event.currentTarget.reportValidity())return;const data=new FormData(event.currentTarget);modal.close();send(deviceId,'set_settings',{tempThresholdC:Number(data.get('temp')),humidityThresholdPct:Number(data.get('humidity'))});});
-    });
+      section.querySelector('form')?.addEventListener('submit',event=>{event.preventDefault();if(!event.currentTarget.reportValidity())return;if(busy || submitting || paused)return;const data=new FormData(event.currentTarget);modal.close();send(deviceId,'set_settings',{tempThresholdC:Number(data.get('temp')),humidityThresholdPct:Number(data.get('humidity'))});});
   }
   function reload(){paused=false;pauseButton.textContent='Pause updates';pauseButton.setAttribute('aria-pressed','false');clearTimeout(timer);load();}
   button.addEventListener('click',reload);

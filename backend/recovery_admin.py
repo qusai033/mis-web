@@ -59,6 +59,60 @@ def public_record(item):
     return result
 
 
+def calendar_response(params, args):
+    """Return globally ordered pages only if the full bounded read completes."""
+    try:
+        if set(params) - {"start", "end", "gateway", "before"}:
+            raise ValueError()
+        start, end = [int(params[k]) for k in ("start", "end")]
+        if not 0 <= start <= end <= int(time.time()*1000) + 32*86400000 or end-start > 32*86400000:
+            raise ValueError()
+        gateway = params.get("gateway", "")
+        if gateway not in ("", "gw-01", "gw-mock"):
+            raise ValueError()
+        boundary = None
+        if "before" in params:
+            raw = params["before"]
+            if not 1 <= len(raw) <= 4096:
+                raise ValueError()
+            cursor = json.loads(base64.b64decode(raw, validate=True))
+            if (not isinstance(cursor, list) or len(cursor) != 6 or cursor[:3] != [start,end,gateway]
+                or type(cursor[3]) is not int or not start <= cursor[3] <= end
+                or not isinstance(cursor[4], str) or not 1 <= len(cursor[4]) <= 1024
+                or type(cursor[5]) is not int or cursor[5] < 1):
+                raise ValueError()
+            boundary = tuple(cursor[3:])
+    except (KeyError, ValueError, TypeError, UnicodeError):
+        return response(400, {"error": "Invalid recovery calendar range or cursor."})
+
+    args["Limit"] = 200
+    args["FilterExpression"] = "#f7 BETWEEN :start AND :end"
+    args["ExpressionAttributeValues"] = {":start":start, ":end":end}
+    if gateway:
+        args["FilterExpression"] += " AND #f3 = :gateway"
+        args["ExpressionAttributeValues"][":gateway"] = gateway
+    rows = []
+    scans = table()
+    for _ in range(10):
+        page = scans.scan(**args)
+        for item in page.get("Items", []):
+            row = public_record(item)
+            if row["batchId"] and row["part"] and row["processedAt"] is not None:
+                key = (row["processedAt"], row["batchId"], row["part"])
+                if boundary is None or key < boundary:
+                    rows.append((key,row))
+        key = page.get("LastEvaluatedKey")
+        if not key:
+            break
+        args["ExclusiveStartKey"] = key
+    else:
+        return response(422, {"error":"Calendar scan limit reached. An indexed recovery log is required to order this result."})
+    rows.sort(key=lambda pair:pair[0], reverse=True)
+    token = base64.b64encode(json.dumps([start,end,gateway,*rows[49][0]]).encode()).decode() if len(rows)>50 else None
+    return response(200, {"records":[row for _,row in rows[:50]], "nextToken":token,
+                          "pageSize":50, "fetchedAt":int(time.time()*1000)})
+
+
 def handler(event, context):
     claims = (
         event.get("requestContext", {})
@@ -101,6 +155,12 @@ def handler(event, context):
         "ProjectionExpression": ", ".join(names),
         "ExpressionAttributeNames": names,
     }
+    if set(params) & {"start", "end", "gateway", "before"}:
+        try:
+            return calendar_response(params, args)
+        except Exception:
+            print("Recovery calendar read failed")
+            return response(503, {"error":"Recovery logs are unavailable. Try again later."})
     try:
         if set(params) - {"nextToken"}:
             raise ValueError()

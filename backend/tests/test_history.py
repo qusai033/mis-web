@@ -57,3 +57,19 @@ class HistoryTests(unittest.TestCase):
         code,data=self.call()
         self.assertEqual(code,500)
         self.assertNotIn('private',str(data))
+
+    def test_calendar_pages_use_absolute_window_and_exclusive_cursor(self):
+        self.event['queryStringParameters']={'start':'100','end':'900'}
+        self.telemetry.query.return_value={'Items':[{'ts':500}],'LastEvaluatedKey':{'ts':500}}
+        code,data=self.call()
+        self.assertEqual((code,data['before']),(200,500))
+        self.event['queryStringParameters']['before']='500'
+        self.telemetry.query.return_value={'Items':[{'ts':499}]}
+        code,data=self.call()
+        self.assertEqual((code,data['before'],data['end']),(200,None,900))
+        self.assertEqual(self.telemetry.query.call_args.kwargs['ExpressionAttributeValues'][':end'],499)
+
+    def test_reject_calendar_cursor_outside_interval(self):
+        self.event['queryStringParameters']={'start':'100','end':'900','before':'901'}
+        self.assertEqual(self.call()[0],400)
+        self.telemetry.query.assert_not_called()

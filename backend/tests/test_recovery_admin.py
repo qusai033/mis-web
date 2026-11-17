@@ -206,6 +206,34 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(json.loads(rendered.read_text()), spec)
         self.assertLessEqual(rendered.stat().st_size, 51200)
 
+    def test_calendar_merges_scan_pages_before_sorting_and_pages_without_duplicates(self):
+        self.event["queryStringParameters"]={"start":"0","end":"100","gateway":"gw-01"}
+        def row(i):
+            return {"batchId":f"b{i:02}", "part":1, "processedAt":10, "gatewayId":"gw-01"}
+        self.db.scan.side_effect=[
+            {"Items":[row(i) for i in range(30)],"LastEvaluatedKey":{"batchId":"b29","part":1}},
+            {"Items":[row(i) for i in range(30,60)]},
+        ]*2
+        code, first=self.call()
+        self.assertEqual(code,200)
+        self.assertEqual([x["batchId"] for x in first["records"]],[f"b{i:02}" for i in reversed(range(10,60))])
+        self.event["queryStringParameters"]["before"]=first["nextToken"]
+        code, second=self.call()
+        self.assertEqual(code,200)
+        self.assertEqual([x["batchId"] for x in second["records"]],[f"b{i:02}" for i in reversed(range(10))])
+        self.assertIsNone(second["nextToken"])
+        self.assertIn("#f3 = :gateway",self.db.scan.call_args.kwargs["FilterExpression"])
+        self.event["queryStringParameters"]["gateway"]="gw-mock"
+        self.assertEqual(self.call()[0],400)
+
+    def test_calendar_scan_budget_returns_no_partial_ordering(self):
+        self.event["queryStringParameters"]={"start":"0","end":"100"}
+        self.db.scan.return_value={"Items":[],"LastEvaluatedKey":{"batchId":"next","part":1}}
+        code, data=self.call()
+        self.assertEqual(code,422)
+        self.assertNotIn("records",data)
+        self.assertEqual(self.db.scan.call_count,10)
+
 
 if __name__ == "__main__":
     unittest.main()

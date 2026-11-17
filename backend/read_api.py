@@ -267,23 +267,49 @@ def history_response(event, devices, device, owner):
     """One bounded query; never scan or silently present a partial window as complete."""
     params = event.get('queryStringParameters') or {}
     hours = params.get('hours', '1')
-    if set(params) - {'hours'} or hours not in ('1', '6', '24'):
-        return response(400, {'error': 'hours must be 1, 6 or 24'})
-    end = int(time.time() * 1000)
-    start = end - int(hours) * 3600000
+    now = int(time.time() * 1000)
+    absolute = bool(set(params) & {'start', 'end', 'before'})
+    query_end = now
+    if absolute:
+        try:
+            if set(params) - {'start', 'end', 'before'}:
+                raise ValueError()
+            values = [params.get(key) for key in ('start', 'end')]
+            if 'before' in params:
+                values.append(params['before'])
+            if any(not isinstance(v, str) or not v.isascii() or not v.isdecimal() or len(v) > 13 for v in values):
+                raise ValueError()
+            start, end, *cursor = map(int, values)
+            if not (0 <= start <= end <= now + 32 * 86400000 and end - start <= 32 * 86400000):
+                raise ValueError()
+            if cursor and not start < cursor[0] <= end:
+                raise ValueError()
+            query_end = cursor[0] - 1 if cursor else end
+        except ValueError:
+            return response(400, {'error': 'Choose a valid calendar window of at most 32 days.'})
+    else:
+        if set(params) - {'hours'} or hours not in ('1', '6', '24'):
+            return response(400, {'error': 'hours must be 1, 6 or 24'})
+        end = now
+        start = end - int(hours) * 3600000
     page = telemetry_table().query(
         KeyConditionExpression='deviceId = :device AND #ts BETWEEN :start AND :end',
         ExpressionAttributeNames={'#ts': 'ts', '#source': 'source'},
-        ExpressionAttributeValues={':device': device, ':start': start, ':end': end},
+        ExpressionAttributeValues={':device': device, ':start': start, ':end': query_end},
         ProjectionExpression='deviceId, #ts, gatewayId, readings, #source, sensorValid',
         ScanIndexForward=False, Limit=1000, ConsistentRead=True)
     # Check again after reading, before returning any historical data.
     if not owned(devices, device, owner):
         return response(404, {'error': 'Not found'})
     points = sorted(page.get('Items', []), key=lambda item: item['ts'])
+    key = page.get('LastEvaluatedKey')
+    if absolute:
+        return response(200, {'deviceId': device, 'start': start, 'end': end,
+                              'points': points, 'truncated': bool(key and key['ts'] > start),
+                              'before': int(key['ts']) if key and key['ts'] > start else None,
+                              'limit': 1000})
     return response(200, {'deviceId': device, 'start': start, 'end': end,
-                          'points': points, 'truncated': bool(page.get('LastEvaluatedKey')),
-                          'limit': 1000})
+                          'points': points, 'truncated': bool(key), 'limit': 1000})
 
 
 # Registration consumes a high-entropy provisioning code in one conditional update.
