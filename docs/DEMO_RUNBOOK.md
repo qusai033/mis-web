@@ -24,7 +24,7 @@ This is a script/checklist for the team to execute, not a record that the physic
 | 3:40–4:30 | Actual results, remaining limitations and team responsibilities |
 | 4:30–5:00 | Closing demonstration goal and questions |
 
-If the hardware is still pending, label the pitch as a mock/cloud demonstration; do not imply the physical milestone has been completed.
+Use the physical setup reported by the team and identify the actual board on video. If an individual check is shown with test data instead, label it as such. See the [firmware baseline](FIRMWARE_BASELINE.md) for startup and recovery limits.
 
 ## Final demonstration: target 18 minutes, maximum 20
 
@@ -58,7 +58,7 @@ Rehearse timing. If backlog drain or evidence inspection takes longer, reduce ex
 | Archive | Source-only reviewed archive; no credentials, certificates, caches or installed dependencies |
 | Submission | Pitch/demo URLs, source archive and private evaluator access delivered through approved channels |
 
-Do not merge the old hardware branch wholesale over newer web/cloud changes. Review conflicts and retain the updated API, authentication and documentation. Merely merging main does not automatically select it as Amplify's hosted branch.
+Use main for the source archive and the Amplify production origin. Keep historical hardware branches as source references; preserve the exact build revision with the video.
 
 ## Assignment dates carried forward from the supplied brief
 
