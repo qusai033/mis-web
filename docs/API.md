@@ -44,3 +44,11 @@ One bounded DynamoDB Scan per request; page order is sorted locally, not guarant
 
 Use [the cloud access check](CLOUD_ACCESS_CHECK.md) to verify the existing owner/admin and unassigned second account against the deployed read routes, with optional assistant checks. It saves a redacted report and never submits device commands or registration requests. Local tests do not establish a live AWS pass.
 
+
+### Calendar queries
+
+Device history accepts either the existing `hours=1|6|24` preset or a calendar window with inclusive UTC milliseconds `start` and `end` (maximum 32 elapsed days). The browser converts local calendar/time inputs, including DST offsets. For calendar results, use a returned `before` with the same window to page backwards in bounded DynamoDB queries. Ownership is checked before and after the query. No particular historical retention is promised.
+
+The administrator recovery route accepts inclusive `start` and `end` (processing time) and an optional `gateway`. The opaque `before` cursor is tied to those filters. Results are ordered descending by processing timestamp, batch ID and part. The default unfiltered log keeps its existing scan pagination. Session activity is visit-only and is not a persisted command audit log.
+
+Calendar recovery queries use server-side filtering and complete a bounded scan before returning ordered pages. Each page may examine up to ten scan responses of 200 examined items each (fewer if DynamoDB's per-response byte limit applies); a scan that cannot complete returns an explicit limit error rather than an incorrectly ordered result. Reads consume capacity for examined rows even when filters exclude them. Scans are not snapshots; new uploads can appear after a read. No GSI or retention change is required for this small installation. If the dataset exceeds the cap, add a time-bucket GSI with a sortable timestamp/batch/part key and backfill old rows before expanding the feature. That would add storage and write costs.

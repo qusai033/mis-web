@@ -4,12 +4,12 @@
 
 ## Scope and deployment
 
-Make It Smart separates node sampling/control, gateway transport, cloud persistence and authenticated browser access. The cloud has been demonstrated with `gw-mock` on EC2. The two physical nodes and `gw-01` gateway are an integration target; their operation is not established by the mock tests.
+Make It Smart separates node sampling/control, gateway transport, cloud persistence and authenticated browser access. The team reported physical readings through `gw-01` (ESP-WROOM-32) and the production dashboard on Amplify main. Earlier EC2 mock tests are separate evidence. See [firmware baseline and reconnect test](FIRMWARE_BASELINE.md).
 
 | Component | Responsibility / current source |
 | --- | --- |
-| Two Nano 33 BLE nodes | DHT11 sampling, auto/manual output, binary BLE v2; hardware PR 2 |
-| Physical gateway gw-01 | BLE collection/routing, original receipt timestamps, RAM buffering, MQTT TLS; hardware PR 2 |
+| Two Nano 33 BLE nodes | DHT11 sampling, auto/manual output, binary BLE v2; see `firmware/` |
+| Physical gateway gw-01 | BLE collection/routing, original receipt timestamps, RAM buffering, MQTT TLS; see `firmware/` |
 | EC2 gateway gw-mock | Simulates both nodes and outage/recovery; `/home/ubuntu/gateway/mock_gateway.py` under `mis-mock-gateway.service` |
 | AWS IoT Core | Certificate-authenticated gateway topics and rules |
 | DynamoDB | Registry, latest state, history, commands, recovery parts, gateway status |
@@ -27,9 +27,8 @@ Most services operate in us-east-2. Bedrock Nova Micro is invoked in us-east-1. 
 
 ```mermaid
 flowchart TD
-  N["Two physical BLE nodes: integration pending"] -. "BLE v2" .-> G["gw-01: physical gateway pending"]
-  G -. "MQTT over TLS" .-> I["AWS IoT Core"]
-  M["gw-mock: demonstrated EC2 simulation"] --> I
+  N["Two physical Nano 33 BLE nodes"] -- "BLE v2" --> G["gw-01: ESP-WROOM-32"]
+  G -- "MQTT over TLS" --> I["AWS IoT Core"]
   I --> L["Live rule"]
   L --> H["Historical telemetry"]
   L --> W["Conditional latest-state Lambda"]
@@ -41,7 +40,7 @@ flowchart TD
 
 The live rule derives `source=live` and ingestion time and checks payload device/gateway against topic segments. One action writes history; the other invokes the conditional latest-state writer. The writer uses `attribute_not_exists(deviceId) OR stored ts < incoming ts`. This ordering is by timestamp, not sequence counter, and does not by itself verify physical measurement accuracy or registry membership.
 
-Recovery uses the original gateway receipt time, not the later upload time. The supplied recovery handler accepts readings within 24 hours and allows up to 60 seconds of future clock difference. For pre-NTP readings it reconstructs time from gateway upload time and monotonic uptime. Invalid/null temperature or humidity is rejected by that handler. Its source must still be captured from the deployed Lambda for the final archive.
+Recovery uses the original gateway receipt time, not the later upload time. The supplied recovery handler accepts readings within 24 hours and allows up to 60 seconds of future clock difference. For pre-NTP readings it reconstructs time from gateway upload time and monotonic uptime. Invalid/null temperature or humidity is rejected by that handler. The supplied handler is captured in `backend/recovery_ingest/`; it was not independently exported from AWS.
 
 History key `(deviceId, ts)` makes redelivery of the same record overwrite the same key. This is not universal exactly-once delivery: distinct samples with the same key collide, and broker acknowledgment does not prove successful DynamoDB ingestion. Recovery never writes latest state. Gateway status is stored separately in `mis_gateways`; current dashboard freshness is based on node timestamps and registry matching.
 

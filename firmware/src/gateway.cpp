@@ -7,6 +7,7 @@
 #include <esp_system.h>
 #include <time.h>
 #include <atomic>
+#include <esp_heap_caps.h>
 #include "protocol.h"
 
 #if !defined(CONFIG_IDF_TARGET_ESP32)
@@ -172,9 +173,18 @@ void readNode(int idx) {
 }
 void discoverNodes() {
   auto scan = NimBLEDevice::getScan(); scan->setActiveScan(true);
-  NimBLEScanResults results = scan->start(1, false);
+  NimBLEScanResults results = scan->start(3, false);
+
+  Serial.printf("BLE scan found %d devices\n",
+              results.getCount());
+
+
   for (int r = 0; r < results.getCount(); ++r) {
     auto device = results.getDevice(r);
+
+    Serial.printf("BLE found: %s\n",
+              device.getName().c_str());
+
     for (int idx = 0; idx < 2; ++idx) {
       Node& node = nodes[idx];
       if ((node.client && node.client->isConnected()) || device.getName() != nodeId(idx) ||
@@ -192,6 +202,8 @@ void discoverNodes() {
 }
 void bleTask(void*) {
   NimBLEDevice::init("mis-gateway");
+  Serial.printf("BLE task running, heap=%u\n",
+              ESP.getFreeHeap());
   uint32_t scanAt = 0;
   while (true) {
     CloudCommand cmd;
@@ -233,7 +245,7 @@ void startMqtt() {
   config.uri = uri.c_str(); config.client_id = GATEWAY_ID;
   config.cert_pem = AWS_ROOT_CA; config.client_cert_pem = AWS_DEVICE_CERT; config.client_key_pem = AWS_PRIVATE_KEY;
   config.keepalive = 30; config.reconnect_timeout_ms = 5000;
-  config.buffer_size = 8192; config.out_buffer_size = 8192;
+  config.buffer_size = 2048; config.out_buffer_size = 4096; //New values were 2048, 4096
   config.lwt_topic = statusTopic.c_str(); config.lwt_msg = will.c_str(); config.lwt_qos = 1; config.lwt_retain = 1;
   mqtt = esp_mqtt_client_init(&config);
   if (!mqtt) { Serial.println("MQTT allocation failed"); return; }
@@ -241,23 +253,28 @@ void startMqtt() {
   esp_mqtt_client_start(mqtt);
 }
 
+void allocFailed(size_t size, uint32_t caps, const char* name) {
+  Serial.printf("ALLOC FAILED: %u bytes, caps=0x%lx, fn=%s\n",
+    (unsigned)size, (unsigned long)caps, name);
+}
+
+
 void setup() {
   Serial.begin(115200);
+  heap_caps_register_failed_alloc_callback(allocFailed);
   snprintf(bootId, sizeof(bootId), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
   commandToken = esp_random();
-  readings = xQueueCreate(512, sizeof(Record)); // >21 min at 2 readings / 5 sec, no PSRAM required.
+  readings = xQueueCreate(128, sizeof(Record)); // >21 min at 2 readings / 5 sec, no PSRAM required.
   incoming = xQueueCreate(4, sizeof(CloudCommand)); acknowledgments = xQueueCreate(32, sizeof(int));
   if (!readings || !incoming || !acknowledgments) { Serial.println("Queue allocation failed"); while (true) delay(1000); }
-  if (xTaskCreate(bleTask, "mis-ble", 10000, nullptr, 1, nullptr) != pdPASS) {
-    Serial.println("BLE task allocation failed; gateway stopped");
-    while (true) delay(1000);
-  }
   WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-  Serial.println("BLE acquisition started. Waiting for Wi-Fi and NTP before TLS.");
+
+  Serial.println("Waiting for Wi-Fi and NTP before starting MQTT; BLE starts after MQTT connects.");
 }
 void loop() {
   static uint32_t wifiAt = 0, statusAt = 0, diagnosticsAt = 0;
+  static bool bleStarted = false;
   static Record batch[10]; static size_t batchCount = 0;
   static int pendingId = -1;
   static String payload, publishTopic;
@@ -270,14 +287,31 @@ void loop() {
     clockReady = true;
     Serial.println("NTP synchronized");
   }
-  if (WiFi.status() != WL_CONNECTED && uint32_t(millis() - wifiAt) > 10000) { wifiAt = millis(); }
+  if (WiFi.status() != WL_CONNECTED &&
+    millis() - wifiAt > 10000) {
+  wifiAt = millis();
+  Serial.println("Retrying Wi-Fi...");
+  WiFi.reconnect();
+}
   if (!mqtt && bootEpoch && WiFi.status() == WL_CONNECTED) startMqtt();
   bool connected = cloudConnected.load();
+  if (connected && !bleStarted) {
+    if (xTaskCreate(bleTask, "mis-ble", 10000, nullptr, 1, nullptr) != pdPASS) {
+      Serial.println("BLE task allocation failed; gateway stopped");
+      while (true) delay(1000);
+    }
+    bleStarted = true;
+    Serial.println("MQTT connected; BLE acquisition started.");
+  }
   if (uint32_t(millis() - diagnosticsAt) >= 5000) {
     diagnosticsAt = millis();
     Serial.printf("wifi=%d mqtt=%d queued=%u inFlight=%u dropped=%lu\n",
       WiFi.status() == WL_CONNECTED, connected, unsigned(uxQueueMessagesWaiting(readings)),
       unsigned(batchCount), (unsigned long)dropped.load());
+
+        Serial.printf("Heap=%u Largest=%u\n",
+        ESP.getFreeHeap(),
+        ESP.getMaxAllocHeap());
   }
   if (connected && (!wasConnected || uint32_t(millis() - statusAt) >= 30000)) {
     statusAt = millis();
@@ -297,8 +331,29 @@ void loop() {
     if (!batchCount && xQueueReceive(readings, &batch[0], 0) == pdTRUE) {
       batchCount = 1;
       bool recovery = batch[0].offline || uptime - batch[0].uptime > 15000;
-      if (recovery) while (batchCount < 10 && xQueueReceive(readings, &batch[batchCount], 0) == pdTRUE) batchCount++;
-      DynamicJsonDocument doc(12000);
+      if (recovery) while (batchCount < 5 && xQueueReceive(readings, &batch[batchCount], 0) == pdTRUE) batchCount++;
+      DynamicJsonDocument doc(recovery ? 4096 : 2048);
+
+      Serial.printf("JSON capacity=%u, heap=%u\n",
+      (unsigned)doc.capacity(),
+      ESP.getFreeHeap());
+      payload = "";
+      serializeJson(doc, payload);
+
+      Serial.printf("isNull=%d used=%u\n",
+      doc.isNull(),
+      (unsigned)doc.memoryUsage());
+
+      Serial.printf("Payload: %s\n", payload.c_str());
+      Serial.printf("Overflow: %d\n", doc.overflowed());
+      Serial.printf("Largest block=%u\n",
+      ESP.getMaxAllocHeap());
+
+      Serial.printf("Heap=%u Largest=%u\n",
+      ESP.getFreeHeap(),
+      ESP.getMaxAllocHeap());
+
+
       doc["v"] = 1; doc["gatewayId"] = GATEWAY_ID;
       String id = String(bootId) + "-" + String(++uploadNumber);
       if (recovery) {
@@ -315,6 +370,7 @@ void loop() {
       payload = ""; serializeJson(doc, payload);
     }
     if (batchCount) {
+      //Serial.printf("TX: %s\n", payload.c_str());
       pendingId = esp_mqtt_client_enqueue(mqtt, publishTopic.c_str(), payload.c_str(), payload.length(), 1, false, true);
       if (pendingId < 0) Serial.println("MQTT enqueue failed; keeping readings for retry");
     }

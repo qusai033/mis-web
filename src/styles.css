@@ -2333,3 +2333,10 @@ dialog footer {
   .live-workspace .device-card { padding:20px; }
   .live-workspace .dashboard-section-heading { flex-wrap:wrap; }
 }
+
+[data-history-calendar]:not([hidden]), [data-recovery-calendar] {
+  display:flex; flex-wrap:wrap; gap:1rem; margin-block:1rem;
+}
+[data-history-calendar] label, [data-recovery-calendar] label {
+  display:grid; gap:.25rem;
+}
