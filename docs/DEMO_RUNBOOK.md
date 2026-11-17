@@ -68,3 +68,11 @@ Do not merge the old hardware branch wholesale over newer web/cloud changes. Rev
 - Keep the submitted server accessible through December 18, 2026.
 
 Confirm the instructor's timezone and current brief. Local preparation timestamps in this package use America/Phoenix.
+
+## Confirmed team responsibilities
+
+- **Qusai Almustafa (ECE 513):** AWS/cloud backend, web integration, testing and coordination.
+- **Jerald Matthew Ocaya (ECE 513):** Hardware implementation and integration, including sensor nodes and the ESP32 gateway.
+- **Rocco A Pelano (ECE 413):** UI graphics/visual design and project documentation.
+
+These responsibilities were supplied by the team. Component percentages remain unconfirmed; do not infer percentages from commit counts. Confirm any course-required allocation before submission.

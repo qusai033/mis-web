@@ -8,10 +8,13 @@ Names and course levels supplied by the team on October 28, 2026.
 | Jerald Matthew Ocaya | jmocaya@arizona.edu | ECE 513 |
 | Rocco A Pelano | rpelano@arizona.edu | ECE 413 |
 
-Qusai is coordinating the cloud/web work and integration testing described in this repository. Specific responsibilities for Jerald and Rocco, and final contributions for all three teammates, need team confirmation. Course level alone is not evidence of a particular component contribution.
+## Confirmed team responsibilities
 
-Before submission, add actual responsibilities and percentage contributions for each required component. Each component's percentages must total 100%; do not infer them from commit counts or generated code. Keep the website team section, report and video credits consistent. Preserve the AI-use disclosure on the Resources page and in the final documentation.
+- **Qusai Almustafa (ECE 513):** AWS/cloud backend, web integration, testing and coordination.
+- **Jerald Matthew Ocaya (ECE 513):** Hardware implementation and integration, including sensor nodes and the ESP32 gateway.
+- **Rocco A Pelano (ECE 413):** UI graphics/visual design and project documentation.
 
+These responsibilities were supplied by the team. Component percentages remain unconfirmed; do not infer percentages from commit counts. Confirm any course-required allocation before submission.
 
 ## Contribution worksheet — team confirmation required
 
@@ -27,4 +30,4 @@ Replace TBD with agreed percentages and specific work. Each component row must s
 | Integration and acceptance testing | TBD | TBD | TBD | TBD |
 | Report, demonstration and final packaging | TBD | TBD | TBD | TBD |
 
-For each teammate, add a short factual paragraph describing implementation, testing, debugging and documentation contributions. Include dates or evidence where useful. Update the public website team descriptions after the team confirms them; this worksheet does not change the website or award credit automatically.
+For each teammate, add a short factual paragraph describing implementation, testing, debugging and documentation contributions. Include dates or evidence where useful. The website records the confirmed responsibilities above; numerical allocation still requires team agreement.
