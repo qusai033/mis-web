@@ -75,3 +75,11 @@ ChatGPT/Codex assisted with planning, source generation, troubleshooting, tests,
 | Pitch URL | TBD |
 | Demonstration URL | TBD |
 | Private evaluator access instructions | TBD: approved submission channel, never repository passwords |
+
+## Confirmed team responsibilities
+
+- **Qusai Almustafa (ECE 513):** AWS/cloud backend, web integration, testing and coordination.
+- **Jerald Matthew Ocaya (ECE 513):** Hardware implementation and integration, including sensor nodes and the ESP32 gateway.
+- **Rocco A Pelano (ECE 413):** UI graphics/visual design and project documentation.
+
+These responsibilities were supplied by the team. Component percentages remain unconfirmed; do not infer percentages from commit counts. Confirm any course-required allocation before submission.
