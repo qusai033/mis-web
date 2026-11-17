@@ -17,25 +17,12 @@ Prepared October 28, 2026 (America/Phoenix). This is a reviewable documentation 
 | Complete individual responsibilities | [Team and contribution matrix](TEAM.md) |
 | Track remaining requirements | [Submission checklist](SUBMISSION_CHECKLIST.md) |
 
-## Baseline
+## Current baseline
 
-- Web/cloud source reviewed at commit `300cd080b8c9084c6acd2f6988fbf7314a17c31a`, hosted branch `codex/cognito-account-access`, including merged PRs 11 and 12.
-- Hardware source reviewed at commit `92587bac87f338692b1f63fd9e6a89a7d98f37a6`, branch `codex/hardware-aws-handoff`, [PR 2](https://github.com/qusai033/mis-web/pull/2), still unmerged at preparation time.
-- The hardware branch's claims that authentication, controls and the LLM are unfinished are historical. Use this package for current cloud status; use the pinned hardware source for firmware details.
-- The web/cloud tree does not yet contain the hardware directory, the running EC2 mock script or the deployed recovery-ingest Lambda source. Final source consolidation is still required.
+Web and cloud source is on `main`; Amplify serves https://main.dc7evz86u1m4w.amplifyapp.com. The hardware and captured recovery handler are in the same tree. Use [firmware baseline](FIRMWARE_BASELINE.md) for exact source, pinout, build instructions and evidence status.
 
-## Current readiness
+The team reported the physical sensor-to-dashboard path running on two Nano 33 BLE nodes and `gw-01` using ESP-WROOM-32. The assignment calls for ESP32-S3. Do not label the classic ESP32 profile as an S3 build or assume a substitution was approved. Historical mock and cloud results remain in the validation record. The flashed-source identity, current repeat-outage serial/AWS logs, wiring photo and instructor decision are separate evidence items.
 
-Cloud/mock evidence includes login, assigned device views, controls/history (user reported), ordered latest state, recovery uploads, monitoring emails, actual Nova Micro answers and administrator isolation. Physical BLE, sensor/output integration and the required five-minute powered-gateway recovery remain unverified. Registration and cross-account command/history acceptance still need explicit results.
-
-The implementation target is a required ESP32-S3 gateway. The existing firmware profile is `esp32dev` for the supplied ESP-WROOM-32. Confirm the actual board and either adapt/test an appropriate S3 profile or obtain documented instructor approval for substitution. Do not label the current profile an S3 build.
-
-## Information still needed from the team
-
-1. Exact gateway and Nano board variants, sensor/module part numbers, output device and wiring photograph.
-2. Jerald's and Rocco's actual responsibilities; all three members' per-component contribution percentages.
-3. Physical build/upload logs, test evidence, final wiring diagram and source commit.
-4. Reviewed copies of the running EC2 `mock_gateway.py` and deployed `mis-recovery-ingest` handler, without secrets or certificates.
-5. Final pitch/demo URLs and instructor-confirmed deadline timezone and credential-sharing channel.
+The final handoff still needs the filmed demo, actual board/label and build evidence, and any course-required contribution allocation. [Team responsibilities](TEAM.md) are already recorded.
 
 No passwords, private keys, claim codes or access tokens belong in these documents or screenshots.

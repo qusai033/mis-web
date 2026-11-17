@@ -21,14 +21,14 @@ Read [START_HERE.md](START_HERE.md) for the report draft, architecture, hardware
 - Recovery log: admin read and second-account UI denial demonstrated; independent record comparison, large-table pagination and mobile visual acceptance remain open. See RECOVERY_SETUP.md.
 - Website node registration: implemented; explicit cloud acceptance still pending (P01).
 - Cross-account command and history API checks: pending explicit live results.
-- Two nRF52840 nodes, appropriate sensors and outputs, automatic/manual logic, BLE targeted routing, reconnect tests: physical integration pending.
+- Two nRF52840 nodes, appropriate sensors and outputs, automatic/manual logic, BLE targeted routing, reconnect tests: physical operation was reported; retain the final recording, build and serial evidence.
 - ESP32-S3 required. Previously selected ESP-WROOM-32 differs; confirm required board or instructor-approved substitution. Do not describe substitution as approved without evidence.
-- Powered physical gateway buffers BOTH nodes for at least five network-offline minutes and stores recovered individual history records with original times: pending.
-- Team names and courses are recorded in TEAM.md. Actual contribution descriptions for Jerald/Rocco and per-component percentages (each component totals 100%) still need team confirmation.
+- Powered physical gateway buffers BOTH nodes for at least five network-offline minutes and stores recovered individual history records with original times: user-reported; attach timestamped evidence.
+- Team names and courses are recorded in TEAM.md. Confirmed roles are in TEAM.md; any required per-component percentages still need team agreement.
 - Responsive browser checks at mobile/tablet/desktop and screenshots: pending visual acceptance.
-- References must list actual firmware libraries too; hardware branch must be integrated into the final source tree. This frontend branch is not yet the complete submission.
+- Firmware is consolidated on main and pinned in firmware/platformio.ini; preserve the actual tested build log.
 - Optional LLM: actual mock-backed status/forecast/control-boundary examples demonstrated; second-account assistant isolation and stale-data handling still need explicit live evidence. Model responses alone do not prove no command was published; read-only IAM is enforced separately. See ASSISTANT_SETUP.md and validation record.
-- Running EC2 mock source, deployed recovery-ingest source and remaining account bootstrap configuration must be captured/reconciled before a complete final source archive can be claimed.
+- The provided recovery-ingest source is captured. The legacy EC2 mock and full fresh-account AWS bootstrap are separate from the physical demonstration.
 
 ## Documentation and recordings
 

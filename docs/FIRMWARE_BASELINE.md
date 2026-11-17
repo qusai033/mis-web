@@ -16,3 +16,16 @@ The team identified `hardware-aws` as its firmware reference. The gateway source
 4. Separately disconnect and restore BLE for each node while Wi-Fi stays up to isolate advertising/reconnection. A broker ACK does not prove that a DynamoDB write completed.
 
 Normal physical operation was team-reported. No new flash, two-cycle pass, or TLS memory fix is claimed here.
+
+
+## Evidence to attach to the handoff
+
+| Item | Current record | Follow-up evidence |
+| --- | --- | --- |
+| Gateway and nodes | Reported ESP-WROOM-32, two Nano 33 BLE nodes, DHT11 and built-in LED | Board label and wired-node photograph |
+| Source | Gateway matches hardware-aws; pin versions in main | PlatformIO build/upload logs with exact Git revision and selected environment |
+| Physical pipeline | Team reported live physical readings and cloud/dashboard integration | Serial BLE/MQTT markers, matching DynamoDB and dashboard sample |
+| Repeated recovery | Test procedure above; earlier reports do not independently establish repeated stability | If available, preserve two successive cycles with queue and drop counts |
+| ESP32-S3 requirement | Actual classic ESP32 configuration differs; no approval on record | Instructor's substitution decision or a validated ESP32-S3 build |
+
+Flash one board at a time, verify the chip/port and intended node ID before uploading, then check the serial output before starting the next board. Do not commit the gateway's SSID/password, certificate, private key, or generated build output.

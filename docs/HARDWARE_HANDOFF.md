@@ -6,7 +6,7 @@ Audience: the teammate preparing the two sensor nodes and physical gateway. Clou
 
 ## 1. Resolve the board before flashing
 
-The assignment target is **two nRF52840 nodes and an ESP32-S3 gateway**. Existing hardware source is in [PR 2](https://github.com/qusai033/mis-web/pull/2), reviewed at commit `92587bac87f338692b1f63fd9e6a89a7d98f37a6`. That source currently uses a classic ESP32 **`esp32dev` / ESP-WROOM-32 / 4 MB flash** gateway profile. It is not an S3 profile. A USB-C connector does not establish the chip variant.
+The assignment target is **two nRF52840 nodes and an ESP32-S3 gateway**. Use the [firmware baseline](FIRMWARE_BASELINE.md) on main. The gateway uses a classic ESP32 **`esp32dev` / ESP-WROOM-32 / 4 MB flash** gateway profile. It is not an S3 profile. A USB-C connector does not establish the chip variant.
 
 Send a clear photograph of the module marking and board model before deciding the final PlatformIO environment. If using an S3, select the actual board/flash/PSRAM/USB configuration and compile/test it; do not blindly substitute a generic S3 name. If using the supplied classic board, obtain and record instructor approval before claiming assignment compliance. Neither decision is made by this documentation.
 
@@ -121,15 +121,15 @@ The authenticated backend publishes the following shape; a board must not depend
 }
 ```
 
-The example shows one record only to explain fields, not sufficient evidence of a five-minute recovery. The reviewed gateway uploads at most ten records in each independently identified one-part batch. Its outageStart/outageEnd describe that upload's span; measure the actual network outage independently. Both nodes may contribute to a batch. The envelope must include `v=1` even though the older protocol prose omitted it from its field list.
+The example shows one record only to explain fields, not sufficient evidence of a five-minute recovery. The reviewed gateway uploads at most five records in each independently identified one-part batch. Its outageStart/outageEnd describe that upload's span; measure the actual network outage independently. Both nodes may contribute to a batch. The envelope must include `v=1` even though the older protocol prose omitted it from its field list.
 
-The 512-record RAM queue holds nominally about 21 minutes at two samples per five seconds, before extra command updates. It does not survive reboot/power loss. Full queues drop the newest reading and increment a counter. The publisher keeps an in-flight upload until PUBACK, which still requires cloud persistence verification. NTP is required before TLS; pre-sync timestamps are reconstructed from monotonic uptime within the same powered boot.
+The 128-record RAM queue holds nominally about 5 minutes 20 seconds at two samples per five seconds, before extra command updates. It does not survive reboot/power loss. Full queues drop the newest reading and increment a counter. The publisher keeps an in-flight upload until PUBACK, which still requires cloud persistence verification. NTP and an initial MQTT connection are required before BLE starts. An outage before the first MQTT connection cannot be buffered.
 
 ## 4. Cut over without mixing mock and physical data
 
 Do this only after board builds, local sensor behavior and BLE routing are ready. Do not begin publishing physical node-01/02 alongside the mock: the history/latest-state keys use node IDs, not gateway IDs.
 
-1. Prepare gw-01 credentials without starting production MQTT publication. Review a current cloud audit from the hardware branch; do not recreate working rules/tables.
+1. Prepare gw-01 credentials without starting production MQTT publication. Review a current cloud audit from the main branch; do not recreate working rules/tables.
 2. On EC2, stop the mock and check it is inactive:
 
    ```bash
@@ -138,7 +138,7 @@ Do this only after board builds, local sensor behavior and BLE routing are ready
    ```
 
    `inactive` is expected (the status command may return nonzero). Keep it stopped throughout physical testing; prevent anyone or an instance restart from restarting it accidentally.
-3. In CloudShell, from the hardware branch checkout, preview the registry change:
+3. In CloudShell, from the main branch checkout, preview the registry change:
 
    ```bash
    python3 aws/switch_gateway.py
