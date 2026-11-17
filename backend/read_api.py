@@ -330,27 +330,36 @@ def handler(event, context):
         body=json.loads(raw)
         if not isinstance(body,dict) or set(body)!={'deviceId','claimCode'}: raise ValueError()
         device,code=body['deviceId'],body['claimCode']
-        if device not in ('node-01','node-02') or not isinstance(code,str) or not re.fullmatch('[0-9a-f]{64}',code): raise ValueError()
+        if device not in ('node-01','node-02') or not isinstance(code,str) or not re.fullmatch('(?:mis1-)?[0-9a-f]{64}',code): raise ValueError()
     except (ValueError,TypeError,UnicodeError):
-        return response(400,{'error':'Enter node-01 or node-02 and the 64-character claim code supplied with it.'})
+        return response(400,{'error':'Enter node-01 or node-02 and the private claim or pairing code supplied with it.'})
     try:
         devices,_=tables()
         # Retrying after a lost success response is safe; never disclose another owner.
         existing=devices.get_item(Key={'deviceId':device},ConsistentRead=True).get('Item',{})
         if existing.get('ownerSub')==owner:
             return response(200,{'device':public_device(existing),'alreadyRegistered':True})
-        digest=hashlib.sha256(code.encode()).hexdigest()
-        now=int(time.time())
+        values={':owner':owner,':claimed':'claimed',':hash':hashlib.sha256(code.encode()).hexdigest()}
+        guard='attribute_exists(deviceId) AND attribute_not_exists(ownerSub)'
+        if code.startswith('mis1-'):
+            guard+=' AND pairingCodeHash = :hash AND gatewayId = :physical AND attribute_not_exists(everClaimed) AND #status = :available AND attribute_not_exists(claimCodeHash) AND attribute_not_exists(claimOwnerSub)'
+            values.update({':available':'available',':physical':'gw-01'})
+        else:
+            guard+=' AND claimCodeHash = :hash AND claimExpiresAt > :now AND gatewayId IN (:mock, :physical) AND (attribute_not_exists(claimOwnerSub) OR claimOwnerSub = :owner)'
+            values.update({':now':int(time.time()),':mock':'gw-mock',':physical':'gw-01'})
         try:
             result=devices.update_item(Key={'deviceId':device},
-                UpdateExpression='SET ownerSub = :owner, #status = :claimed REMOVE claimCodeHash, claimExpiresAt',
-                ConditionExpression='attribute_exists(deviceId) AND attribute_not_exists(ownerSub) AND claimCodeHash = :hash AND claimExpiresAt > :now AND gatewayId IN (:mock, :physical)',
+                UpdateExpression='SET ownerSub = :owner, #status = :claimed, everClaimed = :true REMOVE claimCodeHash, claimExpiresAt, pairingCodeHash, claimOwnerSub',
+                ConditionExpression=guard,
                 ExpressionAttributeNames={'#status':'status'},
-                ExpressionAttributeValues={':owner':owner,':claimed':'claimed',':hash':digest,':now':now,':mock':'gw-mock',':physical':'gw-01'},
+                ExpressionAttributeValues={**values, ':true':True},
                 ReturnValues='ALL_NEW')
         except Exception as exc:
             if getattr(exc,'response',{}).get('Error',{}).get('Code')!='ConditionalCheckFailedException': raise
-            return response(409,{'error':'Unable to register this node. Check its claim code, expiry and availability.'})
+            latest=devices.get_item(Key={'deviceId':device},ConsistentRead=True).get('Item',{})
+            if latest.get('ownerSub')==owner:
+                return response(200,{'device':public_device(latest),'alreadyRegistered':True})
+            return response(409,{'error':'Unable to register this node. Check the private code and node availability.'})
         return response(201,{'device':public_device(result['Attributes']),'alreadyRegistered':False})
     except Exception:
         print('Registration request failed')  # Never log the event, token or code.

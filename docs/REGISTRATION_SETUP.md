@@ -1,17 +1,16 @@
 # Register a node through the website
 
-Deploy backend first, then merge the feature/node-registration PR into the current hosted branch. No existing assignments change merely by deploying.
+Deploy the reviewed backend template to the existing `mis-read-api` stack with its current production parameters before enabling the frontend on Amplify `main`. Keep the exact production WebsiteOrigin and existing AdminUserSub. No DynamoDB schema migration is required; the new fields are optional on existing rows.
 
-```bash
-unzip mis-web-feature-node-registration.zip
-cd mis-web-feature-node-registration
-aws cloudformation deploy --stack-name mis-read-api \
-  --template-file backend/read-api.template.json \
-  --parameter-overrides WebsiteOrigin=https://codex-cognito-account-access.dc7evz86u1m4w.amplifyapp.com \
-  --capabilities CAPABILITY_IAM --region us-east-2 --no-cli-pager
-```
+## First-time pairing card
 
-After success, mark the PR ready, merge and wait for Amplify. Sign in to the AWS dashboard and expand Add a node to your account. Enter its ID and private claim code. On success, refresh readings if the ownership index has not caught up yet.
+1. An AWS operator confirms that the registry row is an available, **never previously assigned** physical node attached to `gw-01`. Do not release an existing owner to test this flow. An old, unowned row without ownership evidence is not eligible for operator use.
+2. From the repository checkout, run privately: `python3 tools/prepare_claim.py --device node-02 --pairing-card`. This stores only a hash. Transfer the printed code to the kit in a sealed card, either as text or a QR that encodes only the code, not a URL. Do not save it in Git, logs, or shared screenshots.
+3. The recipient signs in, opens **Add a node to your account**, selects the ID printed on the kit and enters the private pairing code. A concurrent claim can only assign one owner. Refresh readings if the new assignment takes time to appear.
+4. If an unused card is lost or compromised, verify the node and run `--revoke-pairing-card` before preparing a replacement. A card is valid until consumed or revoked. An already claimed node is not recoverable using its old card; there is no ownership-transfer route.
+5. For live acceptance, use a never-assigned physical test node: sign in with two accounts, claim it from the intended first account, verify readings, then confirm the second account cannot replay the card or read the node. Do not use an already-owned production node for this check.
+
+Temporary one-hour codes still work. The tool refuses to issue a temporary code while an unused pairing card is active. A newly issued same-account demonstration code is tied to the original owner, including when an expired code is reissued. Any pre-upgrade demonstration code has the old behavior until replaced or expired; allow that window to lapse before relying on the owner binding.
 
 ## Provisioning codes
 
@@ -47,4 +46,4 @@ This demo is not an ownership-transfer system: current owners can see existing h
 5. Repeat a successful request as the owning account: 200 alreadyRegistered; no ownership change.
 6. Verify mobile layout at 360px, tablet and desktop: labels visible, code input contained, submit feedback readable, controls target only selected node.
 
-Local tests cover auth, request shape, conditional write guards, conflicts, secret omission, retry semantics and UI disposal. Live registration, expired-code and cross-account command tests remain pending deployment. Never log request bodies in API access logs: they contain claim codes.
+Local tests cover auth, request shape, conditional write guards, conflicts, secret omission, retry semantics and UI disposal. Earlier temporary-code registration was demonstrated. Pairing-card rollout and two-account acceptance remain pending. Never log request bodies in API access logs: they contain claim codes.

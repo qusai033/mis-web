@@ -38,3 +38,26 @@ class RegistrationTests(unittest.TestCase):
   self.table.update_item.assert_not_called()
  def test_errors_not_mislabeled_as_claim_failures(self):
   self.table.update_item.side_effect=RuntimeError('private');self.assertEqual(self.call()[0],500)
+ def test_pairing_consumes_only_matching_first_claim_on_physical_gateway(self):
+  self.event['body']=json.dumps({'deviceId':'node-02','claimCode':'mis1-'+'a'*64})
+  self.table.update_item.return_value={'Attributes':{'deviceId':'node-02','ownerSub':'me','gatewayId':'gw-01','pairingCodeHash':'secret'}}
+  status,body=self.call()
+  self.assertEqual(status,201)
+  self.assertNotIn('secret',str(body))
+  query=self.table.update_item.call_args.kwargs
+  for guard in ('attribute_not_exists(ownerSub)','pairingCodeHash = :hash','gatewayId = :physical','attribute_not_exists(everClaimed)','attribute_not_exists(claimOwnerSub)'):
+   self.assertIn(guard,query['ConditionExpression'])
+  self.assertIn('everClaimed = :true',query['UpdateExpression'])
+  self.assertIn('pairingCodeHash',query['UpdateExpression'].split(' REMOVE ')[1])
+  self.assertEqual(query['ExpressionAttributeValues'][':physical'],'gw-01')
+
+ def test_pairing_race_loser_denied_and_same_owner_can_retry(self):
+  self.event['body']=json.dumps({'deviceId':'node-02','claimCode':'mis1-'+'a'*64})
+  self.table.update_item.side_effect=Conflict()
+  for winner,expected in [('other',409),('me',200)]:
+   self.table.get_item.side_effect=[{}, {'Item':{'ownerSub':winner,'deviceId':'node-02'}}]
+   self.assertEqual(self.call()[0],expected)
+
+ def test_legacy_reclaim_requires_original_owner_when_bound(self):
+  self.assertEqual(self.call()[0],201)
+  self.assertIn('(attribute_not_exists(claimOwnerSub) OR claimOwnerSub = :owner)',self.table.update_item.call_args.kwargs['ConditionExpression'])
