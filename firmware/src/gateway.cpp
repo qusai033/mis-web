@@ -162,6 +162,21 @@ void readNode(int idx) {
   if (!mis::decode(reinterpret_cast<const uint8_t*>(value.data()), value.size(), state) || state.node != idx + 1) return;
   if (node.seen && state.seq == node.lastSeq) return;
   node.seen = true; node.lastSeq = state.seq;
+
+  /* Print that shows readings from node via BLE*/
+  if (state.flags & mis::VALID) {
+    Serial.printf("BLE reading %s seq=%u sensorValid=true temperatureC=%.2f humidityPct=%.2f mode=%s output=%s\n",
+      nodeId(idx), state.seq, state.temperature / 100.0, state.humidity / 100.0,
+      (state.flags & mis::AUTO) ? "auto" : "manual",
+      (state.flags & mis::ON) ? "on" : "off");
+  } else {
+    Serial.printf("BLE reading %s seq=%u sensorValid=false temperatureC=n/a humidityPct=n/a mode=%s output=%s\n",
+      nodeId(idx), state.seq,
+      (state.flags & mis::AUTO) ? "auto" : "manual",
+      (state.flags & mis::ON) ? "on" : "off");
+  }
+
+  /*********************************************** */
   Record record{}; memcpy(record.packet, value.data(), 20);
   record.uptime = uptimeMs(); record.rssi = node.client->getRssi();
   record.hadTime = clockReady.load();
@@ -182,8 +197,8 @@ void discoverNodes() {
   for (int r = 0; r < results.getCount(); ++r) {
     auto device = results.getDevice(r);
 
-    Serial.printf("BLE found: %s\n",
-              device.getName().c_str());
+    // Serial.printf("BLE found: %s\n",
+    //           device.getName().c_str());
 
     for (int idx = 0; idx < 2; ++idx) {
       Node& node = nodes[idx];
@@ -340,18 +355,18 @@ void loop() {
       payload = "";
       serializeJson(doc, payload);
 
-      Serial.printf("isNull=%d used=%u\n",
-      doc.isNull(),
-      (unsigned)doc.memoryUsage());
+      // Serial.printf("isNull=%d used=%u\n",
+      // doc.isNull(),
+      // (unsigned)doc.memoryUsage());
 
-      Serial.printf("Payload: %s\n", payload.c_str());
-      Serial.printf("Overflow: %d\n", doc.overflowed());
-      Serial.printf("Largest block=%u\n",
-      ESP.getMaxAllocHeap());
+      // Serial.printf("Payload: %s\n", payload.c_str());
+      // Serial.printf("Overflow: %d\n", doc.overflowed());
+      // Serial.printf("Largest block=%u\n",
+      // ESP.getMaxAllocHeap());
 
-      Serial.printf("Heap=%u Largest=%u\n",
-      ESP.getFreeHeap(),
-      ESP.getMaxAllocHeap());
+      // Serial.printf("Heap=%u Largest=%u\n",
+      // ESP.getFreeHeap(),
+      // ESP.getMaxAllocHeap());
 
 
       doc["v"] = 1; doc["gatewayId"] = GATEWAY_ID;
