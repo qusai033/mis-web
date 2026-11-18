@@ -23,35 +23,84 @@ export function recoveryRows(records) {
     .join("");
 }
 
+const partNumber = value => Number.isSafeInteger(value) && value > 0;
+const recordFields = ['part','parts','outageStart','outageEnd','accepted','recordedRejections',
+  'rejectionsMayBeTruncated','droppedCount','uploadedAt','processedAt'];
+
+export function groupRecovery(records) {
+  const groups = new Map();
+  for (const row of records) {
+    const identified = !!(row.gatewayId && row.batchId);
+    const key = JSON.stringify(identified ? [row.gatewayId,row.batchId] : ['unidentified',groups.size]);
+    if (!groups.has(key)) groups.set(key,{key,identified,gatewayId:row.gatewayId,batchId:row.batchId,entries:new Map()});
+    const signature=JSON.stringify(recordFields.map(field=>row[field]));
+    groups.get(key).entries.set(signature,row);
+  }
+  return [...groups.values()].map(({entries,...group})=>{
+    const rows=[...entries.values()].sort((a,b)=>(a.part ?? Infinity)-(b.part ?? Infinity) ||
+      (b.processedAt ?? 0)-(a.processedAt ?? 0));
+    const observed=new Set(rows.map(r=>r.part).filter(partNumber));
+    const declarations=new Set(rows.map(r=>r.parts));
+    const declared=rows[0].parts;
+    const expected=partNumber(declared) && declarations.size===1 ? declared : null;
+    const partConflict=rows.length!==observed.size || (expected!==null && [...observed].some(p=>p>expected));
+    const intervalKnown=rows.every(r=>date(r.outageStart)!=='Unavailable' && date(r.outageEnd)!=='Unavailable' && r.outageStart<=r.outageEnd);
+    const intervalConflict=new Set(rows.map(r=>JSON.stringify([r.outageStart,r.outageEnd]))).size>1;
+    const accepted=rows.reduce((sum,r)=>sum+(Number.isSafeInteger(r.accepted) && r.accepted>=0 ? r.accepted : NaN),0);
+    return {...group,rows,observed:observed.size,expected,partConflict,intervalConflict,
+      outage:intervalKnown && !intervalConflict ? [rows[0].outageStart,rows[0].outageEnd] : null,
+      accepted: !partConflict && Number.isSafeInteger(accepted) ? accepted : null,
+      lastProcessed:Math.max(...rows.map(r=>r.processedAt || 0))};
+  }).sort((a,b)=>b.lastProcessed-a.lastProcessed);
+}
+
+function renderBatch(batch, open) {
+  const {observed,expected,partConflict,intervalConflict,outage,identified}=batch;
+  const status=!identified ? 'Batch or gateway ID unavailable.' :
+    expected===null || partConflict || intervalConflict ? 'Inconsistent or incomplete metadata; completeness unknown.' :
+    observed===expected ? 'All declared parts observed.' :
+    `${expected-observed} not seen in loaded results.`;
+  const interval=outage ? `${date(outage[0])} to ${date(outage[1])}` :
+    intervalConflict ? 'Inconsistent outage intervals' : 'Outage interval unavailable';
+  const partLabel=`${observed} of ${expected ?? 'unknown'} parts observed`;
+  const title=`${batch.gatewayId || 'Unknown gateway'} · ${batch.batchId || 'Unknown batch'}`;
+  return `<details class="recovery-batch" data-batch="${escape(batch.key)}" ${open?'open':''}>
+    <summary><strong>${escape(title)}</strong><span class="recovery-part-count">${escape(partLabel)}</span>
+      <span class="recovery-batch-info">${escape(interval)} · ${batch.accepted ?? 'Unavailable'} accepted in observed parts. ${escape(status)}${batch.gatewayId==='gw-mock'?' Test source.':''}</span></summary>
+    <div class="table-container" tabindex="0" role="region" aria-label="Recovery parts for ${escape(title)}; scroll to view all columns">
+      <table class="recovery-table"><caption>Processed recovery parts</caption><thead><tr><th scope="col">Batch / part</th><th scope="col">Gateway</th><th scope="col">Outage interval</th><th scope="col">Accepted</th><th scope="col">Recorded rejections</th><th scope="col">Reported dropped</th><th scope="col">Uploaded</th><th scope="col">Processed</th></tr></thead><tbody>${recoveryRows(batch.rows)}</tbody></table>
+    </div></details>`;
+}
+
 export function mountRecovery(root, api) {
-  root.innerHTML = `<h2>Recovery uploads</h2><p>Administrator-only records from AWS. Each row is one processed upload part, including test batches.</p>
+  root.innerHTML = `<h2>Recovery uploads</h2><p>Administrator-only records from AWS, grouped by gateway and outage batch.</p>
     <fieldset data-recovery-calendar><legend>Filter by processing date · local time</legend>${calendarFields}
     <label>Gateway<select data-recovery-gateway><option value="">All gateways</option><option>gw-01</option><option>gw-mock</option></select></label></fieldset>
     <div class="recovery-actions"><button type="button" class="button button-subtle" data-refresh>Refresh logs</button><button type="button" class="button button-subtle" data-clear-calendar>Clear filters</button><button type="button" class="button button-subtle" data-more hidden>Load more</button></div>
-    <p role="status" aria-live="polite"></p><p class="recovery-note">Calendar results are ordered newest first by processing time. Without a date filter, only loaded pages are sorted. A log row does not prove all parts arrived or that the five-minute hardware test passed. Recorded rejections may be capped at 50; reported dropped counts can repeat across parts and must not be summed.</p>
-    <div class="table-container" tabindex="0" role="region" aria-label="Recovery uploads; scroll to view all columns"><table class="recovery-table"><caption>Processed recovery parts</caption><thead><tr><th scope="col">Batch / part</th><th scope="col">Gateway</th><th scope="col">Outage interval</th><th scope="col">Accepted</th><th scope="col">Recorded rejections</th><th scope="col">Reported dropped</th><th scope="col">Uploaded</th><th scope="col">Processed</th></tr></thead><tbody></tbody></table></div>`;
+    <p role="status" aria-live="polite"></p><p class="recovery-note">Parts may be outside the selected dates, on another page, or still arriving. Observed parts do not prove a physical test passed. Rejection counts marked + may be capped. Dropped counts can repeat across parts and are shown per part only.</p>
+    <div data-recovery-batches></div>`;
   const refresh = root.querySelector("[data-refresh]"),
     more = root.querySelector("[data-more]");
   const status = root.querySelector('[role="status"]'),
-    body = root.querySelector("tbody");
+    batches = root.querySelector("[data-recovery-batches]");
   let disposed = false,
     busy = false,
     generation = 0,
     controller,
     token = null,
     pages = 0, range;
-  const records = new Map(),
+  const records = [],
     seenTokens = new Set();
   function clear() {
     generation++;
     controller?.abort();
-    records.clear();
+    records.length=0;
     seenTokens.clear();
     token = null;
     pages = 0;
     range = undefined;
     busy = false;
-    body.replaceChildren();
+    batches.replaceChildren();
     more.hidden = true;
     refresh.disabled = false;
     more.disabled = false;
@@ -80,19 +129,16 @@ export function mountRecovery(root, api) {
         throw new Error(
           "Pagination stopped repeating results. Refresh to retry.",
         );
-      for (const row of result.records)
-        records.set(JSON.stringify([row.batchId, row.part]), row);
+      records.push(...result.records);
       token = result.nextToken;
       pages++;
       if (token) seenTokens.add(token);
-      body.innerHTML = recoveryRows(
-        [...records.values()].sort(
-          (a, b) => (b.processedAt || 0) - (a.processedAt || 0),
-        ),
-      );
+      const open=new Set([...batches.querySelectorAll('details[open]')].map(d=>d.dataset.batch));
+      const groups=groupRecovery(records);
+      batches.innerHTML=groups.map(group=>renderBatch(group,open.has(group.key))).join('');
       more.hidden = !token || pages >= 10;
       status.textContent =
-        `${records.size} upload parts loaded. ` +
+        `${groups.length} outage batch(es) loaded. ` +
         (token
           ? pages >= 10
             ? "Display limit reached (10 pages). Results are partial."

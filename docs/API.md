@@ -30,7 +30,7 @@ Latest state considers >30-second readings stale. History returns the newest bou
 
 Cognito access token required. Body: `{ "question": "Status of both nodes" }` (1–500 characters; no other fields). Retrieves only owned node-01/node-02 latest state, calls Amazon Nova Micro and returns `{ answer, model, retrievedAt, sources }`. Each source includes device ID, sanitized gateway/source, mock label, timestamp, stale reason, sensor-valid flag, numeric readings, mode/output and thresholds. No chat history or client-provided device snapshot is accepted.
 
-401: invalid authentication; 400: invalid question; 404: no supported owned nodes; 409: assignment changed; 429: route throttled; 503: retrieval/model unavailable. The answer is generated and may be inaccurate; sources are server retrieved. The Lambda has no control/write permissions. See [assistant setup](ASSISTANT_SETUP.md) for regions, costs, limits and live acceptance checks.
+401: invalid authentication; 400: invalid question; 409: assignment changed; 429: shared throttle or account allowance exhausted (account responses include `code: assistant_daily_limit`, `retryAt` as Unix seconds, and a Retry-After header); 503: retrieval, quota, or model unavailable/paused. If no public or assigned data exists, the route returns a no-data reply without invoking the model. The answer is generated and may be inaccurate; sources are server retrieved. The Lambda can update only its separate quota table; it has no device or command write permissions. See [assistant setup](ASSISTANT_SETUP.md) for regions, costs, limits and live acceptance checks.
 
 ## GET /admin/recovery
 

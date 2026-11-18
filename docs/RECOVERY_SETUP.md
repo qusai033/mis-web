@@ -78,6 +78,12 @@ npm run build
 
 References: [DynamoDB Scan](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Scan.html), [Scan API](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Scan.html).
 
+## Review outage batches in the administrator view
+
+The dashboard groups the loaded records by gateway and batch ID. Expand a batch to inspect each processed part, including reported dropped counts and possibly capped rejection counts. Duplicate rows are only counted once; conflicting versions and inconsistent metadata leave batch completeness unknown. Accepted totals describe only the observed parts.
+
+“Not seen in loaded results” can mean the part is outside a processing-date filter, on a page you have not loaded, still arriving, or absent from the log. A finished scan or all declared parts observed does not, by itself, prove a physical outage/recovery test passed.
+
 ## Recovery from the October 28 stage rollback failure
 
 The original assistant deployment attempted to set POST /assistant throttling before its route existed. Stage also failed during rollback when removing the nonexistent setting. The generator now explicitly makes Stage depend on AssistantRoute and RecoveryRoute. Local schema validation alone did not detect this ordering bug; a regression test now checks dependencies for every route-specific setting.

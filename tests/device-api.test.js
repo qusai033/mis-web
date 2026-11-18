@@ -62,6 +62,19 @@ test('admin recovery uses access token and encoded pagination cursor',async()=>{
  assert.equal(sent.opts.method,'GET');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(sent.opts.cache,'no-store');
 });
 
+test('assistant displays the daily reset time and retains generic gateway throttling',async()=>{
+  let detail={code:'assistant_daily_limit',error:'Daily assistant limit reached. Try again at 2026-11-19 00:00 UTC.'};
+  const api=createDeviceApi(async()=>({tokens:{accessToken:'access'}}),
+    async url=>url.endsWith('/public/readings')
+      ? {ok:true,json:async()=>({devices:[{deviceId:'node-01'}]})}
+      : {ok:false,status:429,json:async()=>detail});
+  await assert.rejects(api.ask('Status'),{status:429,message:detail.error});
+  assert.deepEqual(await api.publicReadings(),[{deviceId:'node-01'}]);
+  await assert.rejects(api.list(),/Wait a few seconds/);
+  detail={message:'Too Many Requests'};
+  await assert.rejects(api.ask('Status'),/Wait a few seconds/);
+});
+
 
 test('public readings are fetched with no session lookup or bearer token', async()=>{
   const api=createDeviceApi(()=>{throw new Error('Unexpected auth lookup');},async (url,opts)=>{

@@ -13,7 +13,8 @@ export function createDeviceApi(getSession, request = fetch) {
     if (!result.ok) {
       const message = result.status === 401 ? 'Your session expired. Sign in again.' : result.status === 403 ? 'Access was denied. Please sign in again.' : result.status === 429 ? 'Too many requests. Wait a few seconds and try again.' : result.status === 404 ? 'This device is no longer available to your account.' : 'Unable to load device data. Please retry.';
       let detail; try { detail = await result.json(); } catch { /* use default */ }
-      throw Object.assign(new Error([400,409,422,503].includes(result.status) && typeof detail?.error === 'string' ? detail.error : message), {status:result.status});
+      const quotaLimit = path === '/assistant' && result.status === 429 && detail?.code === 'assistant_daily_limit';
+      throw Object.assign(new Error((quotaLimit || [400,409,422,503].includes(result.status)) && typeof detail?.error === 'string' ? detail.error : message), {status:result.status});
     }
     return result.json();
   }

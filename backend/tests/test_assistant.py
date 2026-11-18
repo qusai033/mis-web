@@ -1,9 +1,14 @@
+import contextlib
+import io
 import json
 import os
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
+from threading import Lock
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,7 +18,7 @@ from build_template import template
 
 class AssistantTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {"CLIENT_ID": "client"})
+        self.env = patch.dict(os.environ, {"CLIENT_ID": "client", "ASSISTANT_DAILY_LIMIT": "20"})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.devices, self.states, self.model = Mock(), Mock(), Mock()
@@ -23,8 +28,11 @@ class AssistantTests(unittest.TestCase):
         self.clients = self.client_patch.start()
         self.addCleanup(self.client_patch.stop)
         self.clock = patch("assistant.time.time", return_value=100)
-        self.clock.start()
+        self.now = self.clock.start()
         self.addCleanup(self.clock.stop)
+        table_patch = patch("assistant.quota_table")
+        self.quota = table_patch.start().return_value
+        self.addCleanup(table_patch.stop)
         self.owners = {"node-01": "me", "node-02": "me"}
         self.devices.get_item.side_effect = lambda Key, **kwargs: {
             "Item": {
@@ -225,7 +233,87 @@ class AssistantTests(unittest.TestCase):
             assistant.snapshot("node-01", reg, item, 100000)["temperatureC"]
         )
 
-    def test_role_cannot_write_or_publish_and_model_is_fixed(self):
+    def use_atomic_quota_fixture(self):
+        class LimitReached(Exception):
+            pass
+
+        self.quota.meta.client.exceptions.ConditionalCheckFailedException = LimitReached
+        lock = Lock()
+        counts = {}
+
+        def update(Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
+            self.assertEqual(ConditionExpression, "attribute_not_exists(#used) OR #used < :limit")
+            self.assertEqual(UpdateExpression, "SET #used = if_not_exists(#used, :zero) + :one, expiresAt = :expiry")
+            self.assertEqual(ExpressionAttributeNames, {"#used": "used"})
+            values = ExpressionAttributeValues
+            account_day = Key["accountDay"]
+            with lock:
+                current = counts.get(account_day, 0)
+                if current >= values[":limit"]:
+                    raise LimitReached()
+                counts[account_day] = current + values[":one"]
+
+        self.quota.update_item.side_effect = update
+        return counts
+
+    def test_concurrent_accounts_are_limited_independently_and_reset_at_utc_midnight(self):
+        counts = self.use_atomic_quota_fixture()
+        other = deepcopy(self.event)
+        other["requestContext"]["authorizer"]["jwt"]["claims"]["sub"] = "other-user"
+        self.owners["node-02"] = "other-user"
+        with patch.dict(os.environ, {"ASSISTANT_DAILY_LIMIT": "2"}), \
+                contextlib.redirect_stdout(io.StringIO()) as logs:
+            events = [self.event] * 5 + [other] * 5
+            with ThreadPoolExecutor(max_workers=len(events)) as executor:
+                results = list(executor.map(lambda event: assistant.handler(event, None), events))
+            for partition in (results[:5], results[5:]):
+                self.assertEqual(sorted(r["statusCode"] for r in partition), [200, 200, 429, 429, 429])
+                limited = next(r for r in partition if r["statusCode"] == 429)
+                self.assertEqual(limited["headers"]["retry-after"], str(assistant.DAY-100))
+                self.assertEqual(json.loads(limited["body"])["retryAt"], assistant.DAY)
+                self.assertIn("1970-01-02 00:00 UTC", json.loads(limited["body"])["error"])
+            self.assertEqual(self.model.converse.call_count, 4)
+            self.assertEqual(sorted(counts.values()), [2, 2])
+            self.now.return_value = assistant.DAY
+            self.assertEqual(self.call()[0], 200)
+            self.assertEqual(self.model.converse.call_count, 5)
+            self.assertEqual(sorted(counts.values()), [1, 2, 2])
+        lines = [json.loads(line) for line in logs.getvalue().splitlines()]
+        self.assertEqual(sum(e.get("ModelCalls", 0) for e in lines), 5)
+        self.assertEqual(sum(e.get("Throttles", 0) for e in lines), 6)
+        self.assertTrue(all(e["_aws"]["CloudWatchMetrics"][0]["Dimensions"] == [[]] for e in lines))
+        self.assertNotIn("Status of both nodes", logs.getvalue())
+        self.assertNotIn("other-user", logs.getvalue())
+        self.assertNotIn("24.5", logs.getvalue())
+
+    def test_reservation_failure_fails_closed_and_paused_calls_do_not_write(self):
+        self.use_atomic_quota_fixture()
+        self.quota.update_item.side_effect = RuntimeError("private error payload")
+        with contextlib.redirect_stdout(io.StringIO()) as logs:
+            self.assertEqual(self.call()[0], 503)
+        self.model.converse.assert_not_called()
+        self.assertEqual(json.loads(logs.getvalue())["Failures"], 1)
+        self.assertNotIn("private error payload", logs.getvalue())
+        self.quota.update_item.reset_mock()
+        with patch.dict(os.environ, {"ASSISTANT_DAILY_LIMIT": "0"}):
+            status, data = self.call()
+            self.assertEqual(status, 503)
+            self.assertIn("paused", data["error"])
+        self.quota.update_item.assert_not_called()
+        self.model.converse.assert_not_called()
+
+    def test_failed_inference_counts_toward_limit(self):
+        counts = self.use_atomic_quota_fixture()
+        self.model.converse.side_effect = RuntimeError("do not log model payload")
+        with patch.dict(os.environ, {"ASSISTANT_DAILY_LIMIT":"1"}), contextlib.redirect_stdout(io.StringIO()) as logs:
+            self.assertEqual(self.call()[0], 503)
+            self.assertEqual(self.call()[0], 429)
+        self.assertEqual(self.model.converse.call_count, 1)
+        self.assertEqual(list(counts.values()), [1])
+        self.assertEqual([set(json.loads(line)) - {"_aws"} for line in logs.getvalue().splitlines()],
+                         [{"ModelCalls"}, {"Failures"}, {"Throttles"}])
+
+    def test_role_only_writes_quota_and_model_is_fixed(self):
         resources = template()["Resources"]
         statements = resources["AssistantRole"]["Properties"]["Policies"][0][
             "PolicyDocument"
@@ -234,11 +322,17 @@ class AssistantTests(unittest.TestCase):
             {a for s in statements for a in s["Action"]},
             {
                 "dynamodb:GetItem",
+                "dynamodb:UpdateItem",
                 "bedrock:InvokeModel",
                 "logs:CreateLogStream",
                 "logs:PutLogEvents",
             },
         )
+        write = next(s for s in statements if s["Action"] == ["dynamodb:UpdateItem"])
+        self.assertEqual(write["Resource"], {"Fn::GetAtt": ["AssistantQuota", "Arn"]})
+        self.assertEqual(resources["AssistantQuota"]["Properties"]["TimeToLiveSpecification"],
+                         {"Enabled":True, "AttributeName":"expiresAt"})
+        self.assertEqual(resources["AssistantFailureAlarm"]["Properties"]["MetricName"], "Failures")
         invoke = next(s for s in statements if s["Action"] == ["bedrock:InvokeModel"])
         self.assertIn(
             "us-east-1::foundation-model/amazon.nova-micro-v1:0",

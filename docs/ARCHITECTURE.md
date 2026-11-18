@@ -17,7 +17,7 @@ Make It Smart separates node sampling/control, gateway transport, cloud persiste
 | Device API Lambda | Current ownership checks, registration, reads/history, command reservation/publication |
 | Latest-state Lambda | Conditional timestamp write; older/duplicate live readings cannot replace newer state |
 | Recovery-ingest Lambda | Writes individual recovered readings to history and a per-part recovery log; never latest state |
-| Assistant Lambda | Retrieves owned snapshots and invokes Amazon Nova Micro; no command/write capability |
+| Assistant Lambda | Retrieves permitted snapshots, reserves a per-account model call and invokes Amazon Nova Micro; no device or command writes |
 | Recovery-admin Lambda | Read-only recovery log for configured Cognito administrator subject |
 | CloudWatch / SNS | Error and freshness monitoring with confirmed alarm/recovery email delivery |
 
@@ -80,7 +80,7 @@ flowchart TD
   R --> T["Read-only recovery log"]
 ```
 
-The assistant sends only the question and projected authorized device data to Bedrock. It has no tools or database/MQTT write permissions. Answers are generated text and can be wrong; separate server-generated source rows make verification possible. The actual examples supplied on October 28 match both nodes' readings and refuse unsupported forecasts/control requests; this is limited acceptance evidence, not a guarantee for every prompt.
+The assistant sends only the question and projected authorized device data to Bedrock. It has no tools, device/command database writes or MQTT write permissions. Its only DynamoDB write is to the separate assistant quota table. Answers are generated text and can be wrong; separate server-generated source rows make verification possible. The actual examples supplied on October 28 match both nodes' readings and refuse unsupported forecasts/control requests; this is limited acceptance evidence, not a guarantee for every prompt.
 
 The recovery administrator is selected through `AdminUserSub`, not email, device ownership, a browser flag or Cognito's `aws.cognito.signin.user.admin` scope. Blank configuration denies everyone. The Lambda role only scans the recovery table and writes its logs. Ordinary owners retain their device dashboard without access to all recovery batches.
 
