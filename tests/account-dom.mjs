@@ -7,10 +7,13 @@ const { JSDOM } = require(process.env.JSDOM_PATH || 'jsdom');
 const dom = new JSDOM('<section id="root"></section>', {url:'https://example.test'});
 for (const key of ['document','CustomEvent','FormData']) globalThis[key] = dom.window[key];
 const calls=[];
+const sessionChanges=[];
+document.addEventListener('accountchange',e=>sessionChanges.push(e.detail));
 let signedIn=false;
+let userId='fixture-owner';
 const api={
  fetchAuthSession: async()=>({tokens:signedIn?{accessToken:'mock'}:undefined}),
- getCurrentUser:async()=>({username:'<script>unsafe</script>'}),
+ getCurrentUser:async()=>({userId,username:'<script>unsafe</script>'}),
  signUp:async x=>{calls.push(['signup',x]);return {isSignUpComplete:false};},
  confirmSignUp:async x=>{calls.push(['confirm',x]);return {isSignUpComplete:true};},
  signIn:async x=>{calls.push(['signin',x]);signedIn=true;return {isSignedIn:true};},
@@ -47,8 +50,16 @@ fill('password','Example123!');await submit();
 assert.match(root.textContent,/Your account/);
 assert.equal(root.querySelector('script'),null);
 assert.equal(calls.find(c=>c[0]==='signin')[1].options.authFlowType,'USER_SRP_AUTH');
+assert.deepEqual(sessionChanges.at(-1),{signedIn:true,identityChanged:true});
+await controller.checkSession();
+assert.deepEqual(sessionChanges.at(-1),{signedIn:true,identityChanged:false});
+userId='fixture-other';
+await controller.checkSession();
+assert.deepEqual(sessionChanges.at(-1),{signedIn:true,identityChanged:true},
+  'Account changes invalidate private pages even when the sign-in boolean is unchanged');
 root.querySelector('[data-action="logout"]').click();await tick();
 assert.match(root.textContent,/signed out/);
+assert.deepEqual(sessionChanges.at(-1),{signedIn:false,identityChanged:true});
 root.querySelector('[data-view="reset"]').click();fill('username','person@example.test');await submit();
 fill('code','654321');fill('password','NewExample123!');fill('confirmPassword','NewExample123!');await submit();
 assert.match(root.textContent,/Password reset/);

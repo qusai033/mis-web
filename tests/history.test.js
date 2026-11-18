@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderHistory, historyChart } from '../src/components/history.js';
+import { renderHistory, historyChart, historyCsv } from '../src/components/history.js';
 import { createDeviceApi } from '../src/device-api.js';
 const point=(ts,source='live')=>({ts,source,gatewayId:'gw-mock',readings:{temperatureC:24,humidityPct:45}});
 test('history request includes token and selected range',async()=>{
@@ -23,4 +23,8 @@ test('empty history and absent values do not invent readings',()=>{
   assert.match(renderHistory({points:[]}),/No historical readings/);
   const p=point(1000);p.readings.temperatureC=null;
   assert.match(historyChart([p],'temperatureC','Temperature','°C',0,2000),/No valid temperature/);
+});
+test('CSV quotes provenance and neutralizes spreadsheet formulas in text cells',()=>{
+  const p=point(1000,'  =1+1');p.gatewayId='gw,"other"';
+  assert.match(historyCsv('node-01',{points:[p]}),/24\.00,45\.00,"'  =1\+1","gw,""other"""/);
 });

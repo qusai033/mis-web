@@ -27,16 +27,24 @@ The local simulation modules remain developer test fixtures; the production app 
 
 ## Build and check
 
-Use Node 22.12+ or a compatible newer LTS.
+The pull request workflow uses Node 24 and Python 3.12. To run the same checks locally:
 
 ```bash
 npm ci
-npm test
+npm run lint
 npm run build
-npx oxlint src tests
+npm test
+npm run test:dom
 python3 -m unittest discover -s backend/tests -v
 python3 -m unittest discover -s aws/tests -v
 python3 -m unittest discover -s tools/tests -v
+```
+
+The DOM and Python tests use fixtures; no AWS credentials, sensor hardware, or model calls are needed. The Python tests also compare all three checked-in CloudFormation templates with their builders. If one differs, run the generator named in the failure and commit its output.
+
+For a separate local firmware protocol check:
+
+```bash
 g++ -std=c++11 -Ifirmware/include firmware/tests/protocol_test.cpp -o /tmp/mis-protocol-test
 /tmp/mis-protocol-test
 ```
