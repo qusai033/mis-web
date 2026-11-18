@@ -312,17 +312,75 @@ def history_response(event, devices, device, owner):
                           'points': points, 'truncated': bool(key), 'limit': 1000})
 
 
+def public_readings():
+    devices, states = tables()
+    now = int(time.time() * 1000)
+    rows = []
+    for device in ('node-01', 'node-02'):
+        key = {'deviceId': device}
+        reg = devices.get_item(Key=key, ConsistentRead=True).get('Item', {})
+        if reg.get('gatewayId') != 'gw-01':
+            continue
+        item = states.get_item(Key=key, ConsistentRead=True).get('Item', {})
+        ts = item.get('ts')
+        sample = None
+        if (item.get('source') == 'live' and item.get('gatewayId') == 'gw-01'
+                and isinstance(ts, (int, Decimal)) and not isinstance(ts, bool)
+                and (not isinstance(ts, Decimal) or ts.is_finite()) and 0 < ts <= now + 5000):
+            reading = item.get('readings')
+            reading = reading if isinstance(reading, dict) else {}
+            valid = item.get('sensorValid') is True
+            values = {}
+            for field, low, high in (('temperatureC', -100, 150), ('humidityPct', 0, 100)):
+                v = reading.get(field)
+                if valid and isinstance(v, (int, Decimal)) and not isinstance(v, bool) and (not isinstance(v, Decimal) or v.is_finite()) and low <= v <= high:
+                    values[field] = v
+            sample = dict(ts=ts, readings=values, gatewayId='gw-01', source='live', sensorValid=valid)
+        rows.append(dict(deviceId=device, gatewayId='gw-01', sample=sample,
+                         stale=sample is None or now - ts > 30000))
+    return response(200, {'devices': rows})
+
+
+def remove_node(event, owner):
+    device = (event.get('pathParameters') or {}).get('deviceId')
+    if device not in ('node-01', 'node-02'):
+        return response(404, {'error': 'Not found'})
+    devices, _ = tables()
+    try:
+        devices.update_item(Key={'deviceId': device},
+            UpdateExpression='SET #s = :removed, everClaimed = :yes, claimOwnerSub = :owner REMOVE ownerSub, claimCodeHash, claimExpiresAt, pairingCodeHash',
+            ConditionExpression='ownerSub = :owner',
+            ExpressionAttributeNames={'#s':'status'},
+            ExpressionAttributeValues={':owner':owner, ':yes':True, ':removed':'removed'})
+    except Exception as exc:
+        if getattr(exc, 'response', {}).get('Error', {}).get('Code') == 'ConditionalCheckFailedException':
+            return response(404, {'error': 'Not found'})
+        raise
+    return response(200, {'deviceId': device, 'removed': True})
+
+
 # Registration consumes a high-entropy provisioning code in one conditional update.
 previous_handler = handler
 
 def handler(event, context):
-    if event.get('routeKey') != 'POST /devices/register':
+    route = event.get('routeKey')
+    if route == 'GET /public/readings':
+        try:
+            return public_readings()
+        except Exception:
+            return response(503, {'error': 'Public readings are temporarily unavailable.'})
+    if route not in ('POST /devices/register', 'POST /devices/{deviceId}/remove'):
         return previous_handler(event, context)
     import hashlib
     claims = event.get('requestContext', {}).get('authorizer', {}).get('jwt', {}).get('claims', {})
     owner = claims.get('sub')
     if not isinstance(owner, str) or not owner or claims.get('token_use') != 'access' or claims.get('client_id') != os.environ['CLIENT_ID']:
         return response(401, {'error':'Unauthorized'})
+    if route == 'POST /devices/{deviceId}/remove':
+        try:
+            return remove_node(event, owner)
+        except Exception:
+            return response(503, {'error': 'Removal could not be verified. Refresh your devices.'})
     try:
         raw = event.get('body') or ''
         if len(raw)>2048: raise ValueError()

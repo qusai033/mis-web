@@ -1,4 +1,4 @@
-export function mountAssistant(api) {
+export function mountAssistant(api, canAsk = () => true) {
   const shell = document.createElement("aside");
   shell.className = "assistant-shell";
   shell.setAttribute("aria-label", "Device assistant");
@@ -12,6 +12,7 @@ export function mountAssistant(api) {
       <form class="assistant-form"><label class="sr-only" for="assistant-input">Ask about your devices</label>
         <input id="assistant-input" autocomplete="off" maxlength="500" placeholder="Ask about your devices…" required>
         <button type="submit" aria-label="Send question">↑</button></form>
+      <p data-chat-login hidden><a href="#/login">Sign in or create an account to chat</a>.</p>
       <p class="assistant-note">Amazon Nova Micro · Sign-in required. Each question retrieves a new snapshot. Answers may be inaccurate; check the source readings.</p>
     </section>
     <button class="assistant-launcher" aria-controls="assistant-panel" aria-expanded="false"><span aria-hidden="true">✦</span> Ask Smart <span class="launcher-dot" aria-hidden="true"></span></button>`;
@@ -33,14 +34,21 @@ export function mountAssistant(api) {
     log.scrollTop = log.scrollHeight;
   }
   append(
-    "Hi, I’m your device guide. Ask about either node or compare both. I retrieve your assigned nodes from AWS before answering. I cannot control devices.",
+    "Hi, I’m your device guide. Ask about either node or compare both. I use current public readings and any nodes assigned to you. I cannot control devices.",
     "assistant",
   );
+  function access(allowed) {
+    form.hidden = !allowed;
+    shell.querySelector(".assistant-prompts").hidden = !allowed;
+    const signIn = shell.querySelector("[data-chat-login]");
+    signIn.hidden = allowed;
+    return allowed ? input : signIn.querySelector("a");
+  }
   function open() {
     if (panel.hidden) previousFocus = document.activeElement;
     panel.hidden = false;
     launcher.setAttribute("aria-expanded", "true");
-    input.focus();
+    access(canAsk()).focus();
   }
   function close(restoreFocus = true) {
     panel.hidden = true;
@@ -75,9 +83,12 @@ export function mountAssistant(api) {
     log.replaceChildren();
     input.value = "";
   }
-  document.addEventListener("accountchange", reset);
+  document.addEventListener("accountchange", event => {
+    reset();
+    access(event.detail?.signedIn ?? canAsk());
+  });
   async function ask(question) {
-    if (busy) return;
+    if (busy || !canAsk()) return;
     // Move off a prompt/send button before disabling it, but never steal focus
     // when a request finishes later or after the panel has been dismissed.
     if (!panel.hidden && [...requestButtons].includes(document.activeElement)) input.focus();

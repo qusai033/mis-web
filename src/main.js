@@ -4,12 +4,13 @@ import { mountAssistant } from "./components/assistant.js";
 
 import { createDeviceApi } from './device-api.js';
 import { mountRecovery } from './components/recovery.js';
+import { mountPublicPreview } from './components/public-preview.js';
 import { mountLiveDashboard } from './components/live-dashboard.js';
 const deviceApi = createDeviceApi(getAuthSession);
 let disposeLive;
 const commandTracking = new Map();
 let accountWasSignedIn = false;
-const assistant = mountAssistant(deviceApi);
+const assistant = mountAssistant(deviceApi, () => accountWasSignedIn);
 const main = document.querySelector("#main-content");
 const navigation = document.querySelector("#main-navigation");
 const menu = document.querySelector("#menu-button");
@@ -52,7 +53,7 @@ function renderRoute(focus = false) {
   });
   const pages = {
     "/": renderHome,
-    "/dashboard": () => { disposeLive = mountLiveDashboard(main, deviceApi, commandTracking); },
+    "/dashboard": () => { disposeLive = mountLiveDashboard(main, deviceApi, commandTracking, accountWasSignedIn); },
     "/demo": () => { location.replace("#/dashboard"); },
     "/admin": renderSystem,
     "/references": renderResources,
@@ -86,7 +87,7 @@ function renderHome() {
         <h1>Small sensors.<br>Big <span class="gradient-text">possibilities.</span></h1>
         <p class="hero-description">Bring the physical world into focus. Explore two sensor nodes, intelligent controls, and a clearer view of your connected environment.</p>
         <div class="hero-actions"><a class="button button-primary" href="#/dashboard">Explore the dashboard <span aria-hidden="true">↗</span></a><button class="button button-ghost" data-open-assistant>Meet your assistant <span aria-hidden="true">✦</span></button></div>
-        <div class="hero-footnote"><span class="status-dot"></span> Sign in to view your connected sensors</div>
+        <div class="hero-footnote"><span class="status-dot"></span> Live temperature and humidity are public</div>
       </div>
       <div class="system-scene" aria-label="Illustration: two BLE sensor nodes connect to an ESP-WROOM-32 gateway and an AWS cloud destination. Architecture illustration.">
         <div class="scene-grid" aria-hidden="true"></div><div class="scene-orbit orbit-one" aria-hidden="true"></div><div class="scene-orbit orbit-two" aria-hidden="true"></div>
@@ -100,6 +101,7 @@ function renderHome() {
         <span class="scene-caption">BLE → Wi-Fi → MQTT over TLS</span>
       </div>
     </div></section>
+    <div class="container section-space" id="public-preview"></div>
     <div class="project-strip"><div class="container strip-content"><span><b>02</b> sensor nodes</span><span><b>01</b> gateway</span><span><b>05 s</b> sensor sampling</span><span><b>100%</b> plain HTML, CSS & JS</span></div></div>
     <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">FROM SIGNAL TO ACTION</p><h2>A little hardware.<br>A whole lot of connection.</h2></div><p>Follow a reading from the sensor to the screen. Each part has a purpose; every node stays individually addressable.</p></div>
       <div class="feature-grid">
@@ -112,6 +114,7 @@ function renderHome() {
     <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">BUILT TOGETHER</p><h2>The people behind the signals.</h2></div><p>A University of Arizona student project connecting embedded systems, cloud services, and the web.</p></div>
       <div class="team-grid"><article><span>01</span><h3>Qusai Almustafa</h3><b>ECE 513 · Cloud & web application</b><p>AWS backend, interface development, and integration testing.</p></article><article><span>02</span><h3>Jerald Matthew Ocaya</h3><b>ECE 513 · Hardware</b><p>Hardware implementation and integration, including sensor nodes and the ESP32 gateway.</p></article><article><span>03</span><h3>Rocco A Pelano</h3><b>ECE 413 · Design & documentation</b><p>UI graphics, visual design, and project documentation.</p></article></div>
     </section>`;
+  disposeLive = mountPublicPreview(main.querySelector("#public-preview"), deviceApi);
 }
 
 function pageHeader(kicker, title, description, actions = "") {
@@ -125,7 +128,7 @@ function renderSystem() {
   disposeLive = mountRecovery(main.querySelector("#recovery-panel"), deviceApi);
 }
 function renderLogin() {
-  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Sign in or create your project account. View your assigned device readings after signing in.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card" id="account-panel"></section></div>`;
+  main.innerHTML = `<div class="container login-layout"><section class="login-intro"><p class="eyebrow dark-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Smart starts<br>with a connection.</h1><p>Sign in or create your project account. Everyone can view live readings. Sign in to chat or manage assigned nodes.</p><div class="login-orbit" aria-hidden="true">✦</div></section><section class="card login-card" id="account-panel"></section></div>`;
   account.mount(document.querySelector('#account-panel'));
 }
 function renderResources() {
@@ -169,10 +172,10 @@ function renderResources() {
   ];
   main.innerHTML = `<div class="container section-space">${pageHeader("THE BUILDING BLOCKS", "Resources & acknowledgments.", "The tools, documentation, and design references behind this project.")}
     <section class="resource-grid">${resources.map(([category, name, url, desc]) => `<a class="resource-card" href="${url}" target="_blank" rel="noreferrer"><span class="eyebrow dark-eyebrow">${category}</span><h2>${name} ↗</h2><p>${desc}</p></a>`).join("")}</section>
-    <section class="card integration-card"><p><a href="https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html" target="_blank" rel="noreferrer">Amazon Nova documentation</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html" target="_blank" rel="noreferrer">Amazon Bedrock Converse API</a></p><h2>AI usage disclosure</h2><p>AI tools supported development through coding assistance, troubleshooting, and documentation organization.</p><p>The read-only assistant uses Amazon Nova Micro through Amazon Bedrock. Its backend retrieves the signed-in user’s authorized latest device records before each question. The model receives no login token or claim code and has no tools or device-control permissions. It does not retrieve history or predict future measurements. Generated answers should be checked against the displayed source snapshot.</p><p>Typography uses system fonts. Interface illustrations and charts are CSS and SVG; no stock imagery or external font service is required.</p></section></div>`;
+    <section class="card integration-card"><p><a href="https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html" target="_blank" rel="noreferrer">Amazon Nova documentation</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html" target="_blank" rel="noreferrer">Amazon Bedrock Converse API</a></p><h2>AI usage disclosure</h2><p>AI tools supported development through coding assistance, troubleshooting, and documentation organization.</p><p>The read-only assistant uses Amazon Nova Micro through Amazon Bedrock. Its backend retrieves public readings and the signed-in user’s assigned node state before each question. The model receives no login token or claim code and has no tools or device-control permissions. It does not retrieve history or predict future measurements. Generated answers should be checked against the displayed source snapshot.</p><p>Typography uses system fonts. Interface illustrations and charts are CSS and SVG; no stock imagery or external font service is required.</p></section></div>`;
 }
 function renderAssistantPage() {
-  main.innerHTML = `<div class="container section-space">${pageHeader("YOUR READ-ONLY DEVICE GUIDE", "A little clarity, on demand.", "Sign in and ask about the latest AWS temperature, humidity, mode, or output of your assigned nodes.")}<section class="assistant-promo"><div><h2>Always within reach.</h2><p>The assistant retrieves a fresh snapshot for each independent question. Sign-in changes clear the conversation. Try “Status of both nodes.”</p><button class="button button-light" data-open-assistant>Open Smart Assistant ✦</button></div><div class="assistant-promo-symbol" aria-hidden="true">✦</div></section></div>`;
+  main.innerHTML = `<div class="container section-space">${pageHeader("YOUR READ-ONLY DEVICE GUIDE", "A little clarity, on demand.", "Sign in to ask about the latest public temperature and humidity, or the state of your assigned nodes.")}<section class="assistant-promo"><div><h2>Always within reach.</h2><p>The assistant retrieves a fresh snapshot for each independent question. Sign-in changes clear the conversation. Try “Status of both nodes.”</p><button class="button button-light" data-open-assistant>Open Smart Assistant ✦</button></div><div class="assistant-promo-symbol" aria-hidden="true">✦</div></section></div>`;
 }
 function renderNotFound() {
   main.innerHTML = `<div class="container section-space"><section class="card"><p class="eyebrow dark-eyebrow">404</p><h1>This signal went off course.</h1><p>The requested page does not exist.</p><a class="button button-primary" href="#/">Back to overview ↗</a></section></div>`;
@@ -182,8 +185,9 @@ renderRoute();
 document.addEventListener('accountchange', (event) => {
   document.querySelector('.nav-login').textContent = event.detail.signedIn ? 'My account ↗' : 'Log in ↗';
   if (!event.detail.signedIn) commandTracking.clear();
-  if (route === '/dashboard' && accountWasSignedIn !== event.detail.signedIn) renderRoute();
+  const changed = accountWasSignedIn !== event.detail.signedIn;
   accountWasSignedIn = event.detail.signedIn;
+  if (route === '/dashboard' && changed) renderRoute();
 });
 window.addEventListener('focus', () => account.checkSession());
 account.checkSession();

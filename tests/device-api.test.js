@@ -62,3 +62,13 @@ test('admin recovery uses access token and encoded pagination cursor',async()=>{
  assert.equal(sent.opts.method,'GET');assert.equal(sent.opts.headers.Authorization,'Bearer access');assert.equal(sent.opts.cache,'no-store');
 });
 
+
+test('public readings are fetched with no session lookup or bearer token', async()=>{
+  const api=createDeviceApi(()=>{throw new Error('Unexpected auth lookup');},async (url,opts)=>{
+    assert.match(url,/\/public\/readings$/);
+    assert.equal(opts.method,'GET');
+    assert.equal(opts.headers.Authorization,undefined);
+    return {ok:true,json:async()=>({devices:[{deviceId:'node-01'}]})};
+  });
+  assert.deepEqual(await api.publicReadings(),[{deviceId:'node-01'}]);
+});

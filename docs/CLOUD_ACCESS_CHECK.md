@@ -13,7 +13,7 @@ Run this against the existing deployed API. No stack update, website deployment,
    python3 check_cloud_access.py --assistant
    ```
 
-   This option makes three assistant requests: anonymous, unassigned account, and owner. Only the owner request should reach Nova; it is a small billable request. Omit `--assistant` to check only the read routes. The script spaces requests, does not retry automatically, and stops each network request after its timeout.
+   This option makes three assistant requests: anonymous, unassigned account, and owner. Both signed-in requests may reach Nova and are billable. Omit `--assistant` to check only the read routes. The script spaces requests, does not retry automatically, and stops each network request after its timeout.
 
 3. Keep your normal browser signed in to the existing owner/admin account. Open Developer Tools → **Network**, select **Fetch/XHR**, then refresh the AWS dashboard. Select the request to `7uq96w2gx0.execute-api.us-east-2.amazonaws.com/devices`. Under **Request Headers**, copy the value of `authorization` (starts with `Bearer ey...`). Paste it **only into the script's hidden owner prompt**, then press Enter. Pasting shows no characters; that is expected.
 4. Open a separate private/incognito window, sign in to your existing second account with no assigned nodes, and repeat the same Network steps. Paste that token into the hidden second-account prompt. Keep the two accounts separate; do not assign/release any nodes for this test.
@@ -31,14 +31,15 @@ The script is deliberately pinned to this project's API, Cognito pool/client and
 | Owner device list | HTTP 200, exactly node-01 and node-02, no further page |
 | Owner state/history | HTTP 200, matching device IDs and expected response shape |
 | Second-account device list | HTTP 200, empty and no further page |
+| Anonymous public readings | HTTP 200, data limited to public measurement fields |
 | Second-account node state/history | HTTP 404, error-only body |
 | Owner/admin recovery | HTTP 200 and a records list; zero rows is valid |
 | Second-account recovery | HTTP 403, error-only body |
 | Optional anonymous assistant | HTTP 401 |
-| Optional second-account assistant | HTTP 404, error-only body |
+| Optional second-account assistant | HTTP 200, answer with public sources only |
 | Optional owner assistant | HTTP 200, nonempty answer, exactly both node source IDs, expected model label |
 
-There are 18 checks by default, 21 with `--assistant`. Nonempty, paginated or otherwise unexpected account lists stop the run before authenticated data/assistant probes. The report marks that run incomplete. Errors such as 401 on a second-account history request, 429 throttling or 503 service failure are failures, not successful ownership denials. The report is created only after token preflight succeeds and requests run; cancelled/input-error runs do not produce a report.
+There are 19 checks by default, 22 with `--assistant`. Nonempty, paginated or otherwise unexpected account lists stop the run before authenticated data/assistant probes. The report marks that run incomplete. Errors such as 401 on a second-account history request, 429 throttling or 503 service failure are failures, not successful ownership denials. The report is created only after token preflight succeeds and requests run; cancelled/input-error runs do not produce a report.
 
 The owner state observation records `stale` and `hasSample`. A missing/stale reading does **not** fail an access check: it tells us separately that live data needs attention. Empty history and an incomplete admin scan are also not evidence of full recovery. The report checks access and response shape, not every payload field, semantic model accuracy or browser CORS. It never saves an unexpected response body, even if a server bug returns another account's data.
 

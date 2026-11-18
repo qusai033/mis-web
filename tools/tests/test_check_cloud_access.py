@@ -34,11 +34,15 @@ class FakeAPI:
         key = (access_token, path)
         if key in self.overrides:
             return self.overrides[key]
+        if path == "/public/readings":
+            return 200, {"devices": [{"deviceId":"node-01","gatewayId":"gw-01","stale":True,"sample":None}]}, None
         if access_token is None:
             return 401, {"message": "Unauthorized"}, None
         if path == "/devices":
             rows = [{"deviceId": n} for n in sorted(cloud.NODES)] if access_token == "owner-secret" else []
             return 200, {"devices": rows, "nextToken": None}, None
+        if access_token == "second-secret" and path == "/assistant":
+            return 200, {"answer":"A public answer","sources":[{"deviceId":"node-01","gatewayId":"gw-01"}]}, None
         if access_token == "second-secret":
             return (403 if path == "/admin/recovery" else 404), {"error": "Denied"}, None
         if path.endswith("/state"):
@@ -64,7 +68,7 @@ class CloudChecksTest(unittest.TestCase):
         api = FakeAPI()
         result, output = self.run_check(api)
         self.assertTrue(result["complete"])
-        self.assertEqual(21, len(result["checks"]))
+        self.assertEqual(22, len(result["checks"]))
         self.assertTrue(all(c["result"] == "PASS" for c in result["checks"]))
         previous = os.getcwd()
         try:

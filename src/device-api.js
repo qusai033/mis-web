@@ -1,10 +1,15 @@
 export const API_URL = 'https://7uq96w2gx0.execute-api.us-east-2.amazonaws.com';
 export function createDeviceApi(getSession, request = fetch) {
-  async function get(path, signal, body) {
-    const session = await getSession();
-    const token = session.tokens?.accessToken?.toString();
-    if (!token) throw Object.assign(new Error('Please sign in to view your devices.'), {status:401});
-    const result = await request(`${API_URL}${path}`, {signal, cache:'no-store', method:body ? 'POST' : 'GET', headers:{Authorization:`Bearer ${token}`, ...(body ? {'Content-Type':'application/json'} : {})}, ...(body ? {body:JSON.stringify(body)} : {})});
+  async function get(path, signal, body, isPublic = false) {
+    const headers = {};
+    if (!isPublic) {
+      const session = await getSession();
+      const token = session.tokens?.accessToken?.toString();
+      if (!token) throw Object.assign(new Error('Please sign in to continue.'), {status:401});
+      headers.Authorization = `Bearer ${token}`;
+    }
+    if (body) headers['Content-Type'] = 'application/json';
+    const result = await request(`${API_URL}${path}`, {signal, cache:'no-store', method:body ? 'POST' : 'GET', headers, ...(body ? {body:JSON.stringify(body)} : {})});
     if (!result.ok) {
       const message = result.status === 401 ? 'Your session expired. Sign in again.' : result.status === 403 ? 'Access was denied. Please sign in again.' : result.status === 429 ? 'Too many requests. Wait a few seconds and try again.' : result.status === 404 ? 'This device is no longer available to your account.' : 'Unable to load device data. Please retry.';
       let detail; try { detail = await result.json(); } catch { /* use default */ }
@@ -13,6 +18,8 @@ export function createDeviceApi(getSession, request = fetch) {
     return result.json();
   }
   return {
+    async publicReadings(signal) { return (await get('/public/readings',signal,undefined,true)).devices; },
+    remove(deviceId, signal) { return get(`/devices/${encodeURIComponent(deviceId)}/remove`,signal,{}); },
     async list(signal) {
       const devices = new Map(), seen = new Set();
       let nextToken;

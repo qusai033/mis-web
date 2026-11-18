@@ -53,6 +53,19 @@ def template():
         resources[name] = {'Type':'AWS::ApiGatewayV2::Route','Properties':{'ApiId':ref('Api'),'RouteKey':route,
             'Target':{'Fn::Join':['/', ['integrations',ref('Integration')]]},'AuthorizationType':'JWT','AuthorizerId':ref('Authorizer'),
             'AuthorizationScopes':['aws.cognito.signin.user.admin']}}
+    for name, route, invoke, auth in (
+        ('PublicReadings', 'GET /public/readings', 'GET/public/readings', 'NONE'),
+        ('RemoveDevice', 'POST /devices/{deviceId}/remove', 'POST/devices/*/remove', 'JWT'),
+    ):
+        props = {'ApiId':ref('Api'), 'RouteKey':route, 'AuthorizationType':auth,
+                 'Target':{'Fn::Join':['/', ['integrations',ref('Integration')]]}}
+        if auth == 'JWT':
+            props.update(AuthorizerId=ref('Authorizer'), AuthorizationScopes=['aws.cognito.signin.user.admin'])
+        resources[name+'Route'] = {'Type':'AWS::ApiGatewayV2::Route','Properties':props}
+        resources[name+'Permission'] = {'Type':'AWS::Lambda::Permission','Properties':{
+            'FunctionName':ref('Function'),'Action':'lambda:InvokeFunction','Principal':'apigateway.amazonaws.com',
+            'SourceAccount':ref('AWS::AccountId'),
+            'SourceArn':sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/'+invoke)}}
     resources.update({
         'AssistantLogs':{'Type':'AWS::Logs::LogGroup','Properties':{'RetentionInDays':14}},
         'AssistantRole':{'Type':'AWS::IAM::Role','Properties':{
@@ -106,8 +119,8 @@ if __name__ == '__main__':
     rendered = json.dumps(document, indent=2)+'\n'
     if len(rendered.encode()) > 51200:
         rendered = json.dumps(document, separators=(',', ':'))+'\n'
-    if len(rendered.encode()) > 51200:
-        raise ValueError('Template exceeds inline deployment limit; package to S3 before deploying')
+    if len(rendered.encode()) > 1048576:
+        raise ValueError('Template exceeds the S3 template size limit')
     path.write_text(rendered)
     print(path)
 
