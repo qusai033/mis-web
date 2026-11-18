@@ -1,5 +1,20 @@
 # Website keyboard and small-screen review
 
+## November 18 follow-up — public dashboard
+
+Production dashboard checked signed out in desktop Chrome at 1363 × 936 CSS pixels. The source baseline for this review was main commit `4cd95b0c30f4f2930bf0efbdd9d430a8b0fc6525`; the hosted UI showed the public dashboard from PR #42. The exact deployed build SHA was not read from Amplify.
+
+| Check | Result |
+| --- | --- |
+| Guest readings and horizontal overflow | Both public cards showed measurement time and a stale label. Document width was 1348px in the 1363px viewport. |
+| Assistant keyboard navigation, signed out | Enter opened the assistant and focused the sign-in link. Escape closed it and restored keyboard-visible focus to the dashboard button. No chat request was submitted. |
+| Dashboard focus during a pending refresh | This follow-up replaces native toolbar disabling with an accessible busy restriction so the buttons stay in the tab order. The DOM regression test keeps focus on the refresh control while rejecting repeat activation. |
+| 360px, tablet, signed-in controls and claim form, and on-screen keyboard | Rendered phone/tablet acceptance and sanitized screenshots are still pending. The hosted browser was desktop-width; the local browser could not navigate to the responsive fixture. |
+
+To finish #35, use the table below at 360px, 768px and desktop widths, then use an actual phone with a signed-in account. With the assistant open, type in the question field without sending and check that both the input and send button remain reachable above the keyboard. On the owner account, open the threshold and claim forms and tab through their labeled inputs without making changes. Record browser, device/viewport, Amplify commit and any clipped elements. Capture the public dashboard and these forms with blank claim/account fields and no private information in view.
+
+## October 28 baseline
+
 Reviewed October 28, 2026 (America/Phoenix), using hosted source baseline `300cd080b8c9084c6acd2f6988fbf7314a17c31a`. This change is frontend-only. It needs an Amplify build after merge into the hosted branch; no CloudFormation deployment or ownership change is required.
 
 ## Changes

@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 API = "https://7uq96w2gx0.execute-api.us-east-2.amazonaws.com"
+PRODUCTION_ORIGIN = "https://main.dc7evz86u1m4w.amplifyapp.com"
 ISSUER = "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vIVsbw3Wy"
 CLIENT = "1fno7cq38bkb7ruf28844afd3u"
 OWNER = "21fb9560-6001-70b6-4536-451e92c3d25e"
@@ -63,6 +64,14 @@ class Transport:
         self.last_request = self.last_assistant = -100.0
 
     def __call__(self, method, path, token=None):
+        return self._request(method, path, token)[:3]
+
+    def release_read(self, path):
+        if path not in ("/public/readings", "/devices"):
+            raise ValueError("Unsupported release check route")
+        return self._request("GET", path, origin=PRODUCTION_ORIGIN)
+
+    def _request(self, method, path, token=None, origin=None):
         # No arbitrary destination, write route or request body is accepted.
         allowed = {"/devices", "/admin/recovery", "/public/readings"}
         allowed |= {f"/devices/{n}/{suffix}" for n in NODES
@@ -78,6 +87,8 @@ class Transport:
         if assistant:
             self.last_assistant = self.last_request
         headers = {"Accept": "application/json"}
+        if origin:
+            headers["Origin"] = origin
         if token:
             headers["Authorization"] = "Bearer " + token
         body = None
@@ -86,25 +97,28 @@ class Transport:
             headers["Content-Type"] = "application/json"
         request = Request(API + path, data=body, headers=headers, method=method)
         status = None
+        allow_origins = []
         try:
             try:
-                response = self.opener.open(request, timeout=35)
+                response = self.opener.open(request, timeout=10 if origin else 35)
             except HTTPError as error:
                 response = error
             with response:
                 status = response.code
+                if origin:
+                    allow_origins = response.headers.get_all("Access-Control-Allow-Origin", [])
                 raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
-                return status, None, "response_too_large"
+                return status, None, "response_too_large", allow_origins
             data = json.loads(raw)
             if not isinstance(data, dict):
-                return status, None, "invalid_json_object"
-            return status, data, None
+                return status, None, "invalid_json_object", allow_origins
+            return status, data, None, allow_origins
         except (ValueError, UnicodeError):
-            return status, None, "invalid_json"
+            return status, None, "invalid_json", allow_origins
         except (URLError, OSError, HTTPException):
             # Never print exception text, response bodies or request headers.
-            return status, None, "network_error"
+            return status, None, "network_error", allow_origins
 
 
 def error_only(body):
@@ -116,6 +130,66 @@ def exact_nodes(rows):
     return (isinstance(rows, list) and len(rows) == 2
             and all(isinstance(row, dict) for row in rows)
             and {row.get("deviceId") for row in rows} == NODES)
+
+
+def public_payload(body):
+    """Validate the published allowlist at every level, including leaf types."""
+    if not isinstance(body, dict) or set(body) != {"devices"} or not isinstance(body["devices"], list):
+        return False
+    limits = {"temperatureC": (-100, 150), "humidityPct": (0, 100)}
+    seen = set()
+    for row in body["devices"]:
+        if not isinstance(row, dict) or set(row) != {"deviceId", "gatewayId", "stale", "sample"}:
+            return False
+        node = row["deviceId"]
+        if (not isinstance(node, str) or node not in NODES or node in seen
+                or row["gatewayId"] != "gw-01" or type(row["stale"]) is not bool):
+            return False
+        seen.add(node)
+        sample = row["sample"]
+        if sample is None:
+            if not row["stale"]:
+                return False
+            continue
+        if (not isinstance(sample, dict)
+                or set(sample) != {"ts", "readings", "source", "gatewayId", "sensorValid"}
+                or sample["gatewayId"] != "gw-01" or sample["source"] != "live"
+                or type(sample["sensorValid"]) is not bool
+                or type(sample["ts"]) not in (int, float) or not 0 < sample["ts"] <= 8.64e15):
+            return False
+        readings = sample["readings"]
+        if (not isinstance(readings, dict) or set(readings) - limits.keys()
+                or (readings and not sample["sensorValid"])):
+            return False
+        if any(type(value) not in (int, float) or not limits[name][0] <= value <= limits[name][1]
+               for name, value in readings.items()):
+            return False
+    return True
+
+
+def check_release(read):
+    status, body, error, origins = read("/public/readings")
+    public_ok = False
+    if status != 200:
+        print(f"FAIL GET /public/readings: expected HTTP 200, got {status or 'no response'}.")
+    elif origins != [PRODUCTION_ORIGIN]:
+        print("FAIL GET /public/readings: CORS does not match the production website origin.")
+    elif error or not public_payload(body):
+        print("FAIL GET /public/readings: response did not match the public-only contract.")
+    else:
+        public_ok = True
+        print("PASS GET /public/readings: HTTP 200, production CORS, public-only data.")
+        rows = body["devices"]
+        recent = sum(not row["stale"] and bool((row["sample"] or {}).get("readings")) for row in rows)
+        print(f"Readings: {len(rows)} published node(s), {recent} with recent measurements. "
+              "Zero recent measurements does not fail the release check.")
+    status, body, error, _ = read("/devices")
+    private_ok = status == 401 and not error and isinstance(body, dict) and error_only(body)
+    if private_ok:
+        print("PASS GET /devices: HTTP 401 with no device data for anonymous callers.")
+    else:
+        print(f"FAIL GET /devices: expected an error-only HTTP 401 response, got {status or 'no response'}.")
+    return 0 if public_ok and private_ok else 1
 
 
 def run_checks(request, owner_token, second_token, assistant=False):
@@ -142,14 +216,7 @@ def run_checks(request, owner_token, second_token, assistant=False):
     for path in paths:
         check("authentication required", "anonymous", "GET", path, 401, error_only)
 
-    check("public readings omit private data", "anonymous", "GET", "/public/readings", 200,
-          lambda b: isinstance(b.get("devices"), list) and all(
-              set(r) == {"deviceId", "gatewayId", "stale", "sample"} and
-              r["deviceId"] in NODES and r["gatewayId"] == "gw-01" and
-              (r["sample"] is None or
-               set(r["sample"]) == {"ts", "readings", "source", "gatewayId", "sensorValid"} and
-               set(r["sample"]["readings"]) <= {"temperatureC", "humidityPct"})
-              for r in b["devices"]))
+    check("public readings omit private data", "anonymous", "GET", "/public/readings", 200, public_payload)
 
     owner_ok, _ = check("owns both nodes", "owner", "GET", "/devices", 200,
                         lambda b: exact_nodes(b.get("devices")) and b.get("nextToken") is None)
@@ -210,9 +277,14 @@ def save_report(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assistant", action="store_true",
-                        help="also check assistant access; may include two billable model requests")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--assistant", action="store_true",
+                       help="also check assistant access; may include two billable model requests")
+    modes.add_argument("--release", action="store_true",
+                       help="check production CORS and anonymous access without prompting for credentials")
     args = parser.parse_args(argv)
+    if args.release:
+        return check_release(Transport().release_read)
     print("Use the existing owner/admin account and a different account with no assigned nodes.")
     print("Tokens are hidden and never saved. No device commands, registration or infrastructure changes.")
     if args.assistant:
