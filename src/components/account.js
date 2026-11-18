@@ -19,12 +19,17 @@ export function createAccountController(api) {
   const eye = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const titles = {login:'Welcome back',signup:'Create an account',confirm:'Confirm your email',reset:'Reset your password',resetConfirm:'Choose a new password',mfa:'Verify your sign-in',newPassword:'Choose a new password',account:'Your account'};
   const buttons = {login:'Sign in',signup:'Create account',confirm:'Confirm account',reset:'Send reset code',resetConfirm:'Save password',mfa:'Verify code',newPassword:'Save password'};
-  function notify() { document.dispatchEvent(new CustomEvent('accountchange', { detail: { signedIn: Boolean(user) } })); }
+  const identity = profile => profile?.userId ?? profile?.username ?? null;
+  function setUser(profile) {
+    const identityChanged = identity(user) !== identity(profile);
+    user = profile;
+    document.dispatchEvent(new CustomEvent('accountchange', { detail: { signedIn: Boolean(user), identityChanged } }));
+    return identityChanged;
+  }
   async function refresh() {
     // fetchAuthSession refreshes expired tokens; getCurrentUser alone can be cached.
     const session = await api.fetchAuthSession();
-    user = session.tokens?.accessToken ? await api.getCurrentUser() : null;
-    notify();
+    return setUser(session.tokens?.accessToken ? await api.getCurrentUser() : null);
   }
   function field(name,label,type='text',autocomplete='off',value='') {
     const id = `account-${name}`;
@@ -62,7 +67,7 @@ export function createAccountController(api) {
       view = b.dataset.view; message = ''; render(true);
     }));
     root.querySelector('[data-action="logout"]')?.addEventListener('click', () => run(async () => {
-      await api.signOut(); user = null; view = 'login'; username = ''; firstName = ''; lastName = ''; message = 'You have signed out.'; notify();
+      await api.signOut(); view = 'login'; username = ''; firstName = ''; lastName = ''; message = 'You have signed out.'; setUser(null);
     }));
     root.querySelector('[data-action="resend"]')?.addEventListener('click', () => {
       username = root.querySelector('[name="username"]').value.trim();
@@ -143,10 +148,10 @@ export function createAccountController(api) {
     },
     async checkSession() {
       if (busy) return;
-      const wasSignedIn = Boolean(user);
-      try { await refresh(); } catch { user = null; notify(); }
+      let changed;
+      try { changed = await refresh(); } catch { changed = setUser(null); }
       if (!user && view === 'account') { view = 'login'; message = 'Please sign in to continue.'; }
-      if (wasSignedIn !== Boolean(user)) render();
+      if (changed) render();
     },
   };
 }

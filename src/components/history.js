@@ -2,6 +2,48 @@ import { calendarFields, readCalendar } from './date-range.js';
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const valid = (p, field) => p.sensorValid !== false && Number.isFinite(p.ts) && typeof p.readings?.[field] === 'number' && Number.isFinite(p.readings[field]);
 const time = ts => new Date(ts).toLocaleString();
+const orderedPoints = data => [...data.points].sort((a,b)=>a.ts-b.ts);
+
+function csvText(value) {
+  const text = String(value);
+  // Quoting alone does not stop a spreadsheet from running formulas in text cells.
+  const lead = text.trimStart();
+  const unsafe = text.charCodeAt(0) < 32 || lead.charCodeAt(0) < 32 || /^[=+\-@＝＋－＠]/u.test(lead);
+  const safe = unsafe ? "'" + text : text;
+  return '"' + safe.replaceAll('"','""') + '"';
+}
+
+export function historyCsv(deviceId, data) {
+  const numeric = (p, field) => valid(p,field) ? p.readings[field].toFixed(2) : '';
+  const lines = orderedPoints(data).map(p=>{
+    const timestamp = Number.isFinite(p.ts) ? new Date(p.ts) : null;
+    return [
+      csvText(deviceId),
+      timestamp && Number.isFinite(timestamp.getTime()) ? timestamp.toISOString() : '',
+      numeric(p,'temperatureC'),
+      numeric(p,'humidityPct'),
+      csvText(p.source || 'unknown'),
+      csvText(p.gatewayId || 'unknown'),
+    ].join(',');
+  });
+  return ['Device ID,Measured (UTC),Temperature (°C),Humidity (% RH),Source,Gateway',...lines].join('\r\n')+'\r\n';
+}
+
+function downloadHistory(deviceId, data) {
+  // BOM preserves the degree symbol in spreadsheet apps that guess the encoding.
+  const file=new Blob(['\uFEFF',historyCsv(deviceId,data)],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(file);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=`${deviceId.replace(/[^a-zA-Z0-9_-]/g,'-')}-history-page.csv`;
+  link.hidden=true;
+  document.body.append(link);
+  try { link.click(); }
+  finally {
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+}
 
 export function historyChart(points, field, label, unit, start, end) {
   const samples=points.filter(p=>valid(p,field));
@@ -26,7 +68,7 @@ export function historyChart(points, field, label, unit, start, end) {
 }
 
 export function renderHistory(data) {
-  const points=[...data.points].sort((a,b)=>a.ts-b.ts);
+  const points=orderedPoints(data);
   const live=points.filter(p=>p.source==='live').length, recovery=points.filter(p=>p.source==='recovery').length;
   const unknown=points.length-live-recovery;
   if(!points.length)return '<p>No historical readings in this time range.</p>';
@@ -40,23 +82,42 @@ export function mountHistory(root,api,devices) {
   root.innerHTML=`<section class="card history-panel"><h2>Temperature & humidity history</h2><div class="history-toolbar"><label>Device<select data-history-device>${devices.map(d=>`<option value="${escape(d.deviceId)}">${escape(d.deviceId)}</option>`).join('')}</select></label><label>Time range<select data-history-hours><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="calendar">Calendar range</option></select></label><button type="button" class="button button-subtle" data-history-refresh>Refresh history</button></div><fieldset data-history-calendar hidden><legend>Calendar range · local time</legend>${calendarFields}</fieldset><p data-history-status role="status"></p><div data-history-result></div><button type="button" class="button button-subtle" data-history-older hidden>Browse older readings</button></section>`;
   const device=root.querySelector('[data-history-device]'), hours=root.querySelector('[data-history-hours]'), status=root.querySelector('[data-history-status]'), result=root.querySelector('[data-history-result]'), button=root.querySelector('[data-history-refresh]');
   const calendar=root.querySelector('[data-history-calendar]'), older=root.querySelector('[data-history-older]');
-  let next;
+  const exportControls=document.createElement('div');
+  exportControls.className='history-export';
+  exportControls.hidden=true;
+  exportControls.innerHTML='<button type="button" class="button button-subtle" data-history-csv aria-describedby="history-csv-scope">Download this page (CSV)</button><p class="meta" id="history-csv-scope">Exports only the loaded page, with measurement times in UTC.</p>';
+  result.before(exportControls);
+  let next, loadedPage;
+  function clearExport(){
+    loadedPage=null;
+    exportControls.hidden=true;
+  }
+  exportControls.querySelector('button').addEventListener('click',()=>{
+    if(disposed || !loadedPage || device.value!==loadedPage.deviceId)return;
+    downloadHistory(loadedPage.deviceId,loadedPage.data);
+  });
   async function load(previous){
     calendar.hidden=hours.value!=='calendar';
     older.hidden=true;
     const before=previous===true?next:null;
     next=null;
     controller?.abort();controller=new AbortController();const current=++version;
+    clearExport();
+    const deviceId=device.value;
     result.replaceChildren();status.textContent='Loading history…';button.disabled=true;
     try{
       const range=calendar.hidden?hours.value:readCalendar(calendar);
       if (before!==null && typeof range==='object') range.before=before;
-      const data=await api.history(device.value,range,controller.signal);
+      const data=await api.history(deviceId,range,controller.signal);
       if(disposed || current!==version)return;
       result.innerHTML=renderHistory(before===null?data:{...data,end:before-1});next=data.before ?? null;older.hidden=next===null;status.textContent=`${before===null?'':'Showing older readings in this window. Refresh to return to the newest page. '}History retrieved at ${new Date().toLocaleTimeString()}. Refresh to include new or recovered readings.`;
+      if(data.points.length){
+        loadedPage={deviceId,data};
+        exportControls.hidden=false;
+      }
     }catch(e){if(!disposed && current===version && e.name!=='AbortError')status.textContent=e.message;}
     finally{if(!disposed && current===version)button.disabled=false;}
   }
   device.addEventListener('change',load);hours.addEventListener('change',load);button.addEventListener('click',load);older.addEventListener('click',()=>load(true));calendar.addEventListener('change',load);load();
-  return ()=>{disposed=true;controller?.abort();root.replaceChildren();};
+  return ()=>{disposed=true;clearExport();controller?.abort();root.replaceChildren();};
 }

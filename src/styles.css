@@ -2281,6 +2281,8 @@ dialog footer {
 .history-table table { width:100%; border-collapse:collapse; font-size:13px; }
 .history-table th, .history-table td { padding:8px; text-align:left; border-bottom:1px solid #dce6e2; white-space:nowrap; }
 .history-panel summary { cursor:pointer; margin:16px 0; }
+.history-export { margin-block:12px; }
+.history-export p { margin:6px 0 0; font-size:13px; }
 
 .registration { padding:20px; margin:20px 0; }
 .registration summary { cursor:pointer; font-weight:700; }

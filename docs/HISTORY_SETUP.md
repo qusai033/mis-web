@@ -34,6 +34,12 @@ This updates the same stack/API and adds Query permission only for mis_telemetry
 - Times are original measurement timestamps in the viewer's local timezone. Refresh history after a recovery upload to reveal backfilled readings.
 - Repeat the second-account test against `/devices/node-01/history?hours=1` and node-02: expect 404 with a valid unassigned account access token. Without a token expect 401. Do not share tokens.
 
+### Download one page
+
+On the current production dashboard, sign in as the assigned owner, choose a node and time range, then select **Download this page (CSV)** when readings are shown. The file contains the same rows in measurement order, with the node ID, original timestamp in ISO 8601 UTC, temperature (°C), humidity (% RH), source and gateway. Unavailable values are blank; measured zero values remain zero. Calendar pagination exports just the currently displayed page, even when older pages exist.
+
+The download is assembled locally and makes no additional API call. Selection changes, a failed or empty history request, sign-out, and account changes clear the previous export from the dashboard. Files already downloaded remain on the device. The CSV change needs an Amplify frontend build only.
+
 ## Verification status
 
 Before this change, user-reported live checks confirmed unauthenticated /devices = 401, unassigned account /devices = 200 with an empty list, and both node state endpoints = 404. This does not yet verify the new history endpoint in AWS. Local history authorization, bounded query, owner reassignment, rendering, stale-response and failure-path tests cover this change. Run the cloud acceptance checks after deploying.

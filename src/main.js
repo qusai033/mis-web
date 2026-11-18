@@ -184,10 +184,10 @@ renderRoute();
 
 document.addEventListener('accountchange', (event) => {
   document.querySelector('.nav-login').textContent = event.detail.signedIn ? 'My account ↗' : 'Log in ↗';
-  if (!event.detail.signedIn) commandTracking.clear();
-  const changed = accountWasSignedIn !== event.detail.signedIn;
+  const changed = accountWasSignedIn !== event.detail.signedIn || event.detail.identityChanged;
+  if (changed) commandTracking.clear();
   accountWasSignedIn = event.detail.signedIn;
-  if (route === '/dashboard' && changed) renderRoute();
+  if ((route === '/dashboard' || route === '/admin') && changed) renderRoute();
 });
 window.addEventListener('focus', () => account.checkSession());
 account.checkSession();
