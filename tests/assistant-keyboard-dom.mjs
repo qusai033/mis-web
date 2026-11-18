@@ -80,11 +80,14 @@ const historyScroll = history.querySelector('[role="region"]');
 assert.equal(historyScroll.tabIndex, 0);
 assert.match(historyScroll.getAttribute("aria-label"), /Historical readings/);
 historyScroll.focus(); assert.equal(document.activeElement, historyScroll);
-const dispose = mountRecovery(document.querySelector("#recovery"), { recovery: async () => ({ records: [], nextToken: null, fetchedAt: 2000 }) });
+const dispose = mountRecovery(document.querySelector("#recovery"), { recovery: async () => ({ records: [
+  { gatewayId:'gw-01',batchId:'test-batch',part:1,parts:1,processedAt:1000 }
+], nextToken: null, fetchedAt: 2000 }) });
 await tick();
+document.querySelector('#recovery details').open=true;
 const recoveryScroll = document.querySelector('#recovery [role="region"]');
 assert.equal(recoveryScroll.tabIndex, 0);
-assert.match(recoveryScroll.getAttribute("aria-label"), /Recovery uploads/);
+assert.match(recoveryScroll.getAttribute("aria-label"), /Recovery parts for gw-01/);
 recoveryScroll.focus(); assert.equal(document.activeElement, recoveryScroll);
 dispose();
 console.log("PASS assistant open/Escape/restore, async focus preservation, busy controls, account reset and keyboard-focusable tables");

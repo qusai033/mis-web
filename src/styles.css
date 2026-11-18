@@ -2296,6 +2296,10 @@ dialog footer {
 .recovery-table { min-width: 800px; }
 .recovery-table caption { text-align: left; padding: 10px 0; font-weight: 600; }
 .recovery-table td:first-child { max-width: 230px; overflow-wrap: anywhere; }
+.recovery-batch { margin-block:12px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; min-width:0; }
+.recovery-batch summary { cursor:pointer; overflow-wrap:anywhere; }
+.recovery-batch summary span { display:inline-block; margin-inline-start:12px; font-size:.9em; }
+.recovery-batch p { margin:10px 0 0; }
 .recovery-note { font-size: 13px; line-height: 1.7; }
 
 
