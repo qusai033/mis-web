@@ -1,6 +1,6 @@
 # Hardware source and reconnect verification
 
-The team identified `hardware-aws` as its firmware reference. The gateway source is taken from commit `88b6cf8e4f03d27a417921cbe2b6b07831be747e`. The Nano sources and dependency pins did not change on that branch. Laptop-specific COM ports are intentionally omitted; select the connected port in PlatformIO or pass `--upload-port`. This identifies source provenance; a binary hash or fresh physical test is still needed to independently verify what is flashed.
+The team identified `hardware-aws` as its firmware reference. The gateway source matches milestone commit `2755c69cbc5baa75814f24dd152d41d0b8968f98`. That revision logs each new BLE reading with its node ID, sequence, sensor validity, mode and output; it suppresses individual scan names and extra JSON diagnostics. The Nano sources and dependency pins are unchanged. Laptop-specific COM ports are intentionally omitted; select the connected port in PlatformIO or pass `--upload-port`. This identifies source provenance; a binary hash or fresh physical test is still needed to independently verify what is flashed.
 
 - Gateway: ESP-WROOM-32, classic ESP32, PlatformIO `gateway` / `esp32dev`. The course specifies ESP32-S3; approval for substitution is not recorded.
 - Nodes: Nano 33 BLE (nRF52840), PlatformIO `nano01` and `nano02`, DHT11 data at D2 and built-in LED. Use the wiring/voltage guidance in [hardware setup](HARDWARE_SETUP.md).
