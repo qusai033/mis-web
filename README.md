@@ -7,7 +7,7 @@ University of Arizona ECE 413/513 project: two nRF52840 sensor nodes, an ESP-WRO
 
 ## Current system
 
-The dashboard displays assigned-device measurements, history, acknowledged controls, settings, and node registration. The read-only Amazon Nova Micro assistant answers from authorized device snapshots. Recovery uploads preserve original measurement times; conditional live-state updates protect the latest state.
+Latest physical-node temperature and humidity are public. Sign in to use the read-only Amazon Nova Micro assistant or claim an eligible node. Owners can see history, change settings, send commands, and remove their own nodes from their account. Recovery uploads preserve original measurement times; conditional live-state updates protect the latest state.
 
 Qusai reports the redesigned dashboard, physical controls, repeated reconnect checks, five-minute outage/recovery test, and notification checks completed on November 13, 2026. These are user-reported acceptance results, not hardware tests rerun during repository consolidation. See [current status and consolidation](docs/CONSOLIDATION.md).
 
@@ -45,6 +45,7 @@ Run `npm run dev` for local frontend development. Build output is `dist/`. Board
 
 ## Setup and submission
 
+- [Public readings and access rollout](docs/PUBLIC_ACCESS.md)
 - [Captured recovery-ingest Lambda and recorded AWS settings](backend/recovery_ingest/README.md)
 - [Current status and branch consolidation](docs/CONSOLIDATION.md)
 - [Cloud deployment handoff](docs/DEPLOYMENT_HANDOFF.md)

@@ -64,7 +64,7 @@ class Transport:
 
     def __call__(self, method, path, token=None):
         # No arbitrary destination, write route or request body is accepted.
-        allowed = {"/devices", "/admin/recovery"}
+        allowed = {"/devices", "/admin/recovery", "/public/readings"}
         allowed |= {f"/devices/{n}/{suffix}" for n in NODES
                     for suffix in ("state", "history?hours=1")}
         assistant = method == "POST" and path == "/assistant"
@@ -142,6 +142,15 @@ def run_checks(request, owner_token, second_token, assistant=False):
     for path in paths:
         check("authentication required", "anonymous", "GET", path, 401, error_only)
 
+    check("public readings omit private data", "anonymous", "GET", "/public/readings", 200,
+          lambda b: isinstance(b.get("devices"), list) and all(
+              set(r) == {"deviceId", "gatewayId", "stale", "sample"} and
+              r["deviceId"] in NODES and r["gatewayId"] == "gw-01" and
+              (r["sample"] is None or
+               set(r["sample"]) == {"ts", "readings", "source", "gatewayId", "sensorValid"} and
+               set(r["sample"]["readings"]) <= {"temperatureC", "humidityPct"})
+              for r in b["devices"]))
+
     owner_ok, _ = check("owns both nodes", "owner", "GET", "/devices", 200,
                         lambda b: exact_nodes(b.get("devices")) and b.get("nextToken") is None)
     second_ok, _ = check("unassigned account", "second", "GET", "/devices", 200,
@@ -172,7 +181,13 @@ def run_checks(request, owner_token, second_token, assistant=False):
 
     if assistant:
         check("assistant requires authentication", "anonymous", "POST", "/assistant", 401, error_only)
-        check("assistant denies unassigned account", "second", "POST", "/assistant", 404, error_only)
+        check("assistant limits unassigned account to public sources", "second", "POST", "/assistant", 200,
+              lambda b: isinstance(b.get("answer"), str) and b["answer"].strip()
+              and isinstance(b.get("sources"), list)
+              and all(r["deviceId"] in NODES and r["gatewayId"] == "gw-01"
+                      and set(r) <= {"deviceId", "gatewayId", "source", "simulated", "measuredAt",
+                                     "stale", "reason", "sensorValid", "temperatureC", "humidityPct"}
+                      for r in b["sources"]))
         check("assistant returns both owned sources", "owner", "POST", "/assistant", 200,
               lambda b: isinstance(b.get("answer"), str) and b["answer"].strip()
               and exact_nodes(b.get("sources")) and b.get("model") == "Amazon Nova Micro")
@@ -196,7 +211,7 @@ def save_report(result):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assistant", action="store_true",
-                        help="also check assistant access; includes one billable owner model request")
+                        help="also check assistant access; may include two billable model requests")
     args = parser.parse_args(argv)
     print("Use the existing owner/admin account and a different account with no assigned nodes.")
     print("Tokens are hidden and never saved. No device commands, registration or infrastructure changes.")

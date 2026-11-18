@@ -8,36 +8,37 @@ export function readingCard(device, result, pending, points = [], paused = false
   const id=escape(device.deviceId), sample=result.sample, state=sample?.state;
   const invalid=sample?.sensorValid === false;
   const stale=result.stale || !sample || (!Number.isFinite(sample.ts) || Date.now()-sample.ts>30000 || sample.ts>Date.now()+5000);
-  const disabled=stale || !!result.error || !terminal(pending) || paused ? 'disabled' : '';
+  const disabled=device.readOnly || stale || !!result.error || !terminal(pending) || paused ? 'disabled' : '';
   const status=result.error?'UNAVAILABLE':!sample?'NO DATA':paused?'UPDATES PAUSED':stale?'STALE READING':invalid?'SENSOR ERROR':'RECENT READING';
   const reasons={old_reading:'No recent reading. Check the gateway connection.',no_reading:'Waiting for the first reading.',gateway_mismatch:'Waiting for readings from the assigned gateway.',invalid_timestamp:'Measurement time could not be verified.',not_live:'The latest record is not a live reading.'};
   const measured=Number.isFinite(sample?.ts)?new Date(sample.ts).toLocaleString():'Unavailable';
   const trend=points.length ? historyChart(points,'temperatureC','Temperature','°C',points[0].ts,Math.max(points.at(-1).ts,points[0].ts+5000)) : '<div class="chart-empty">Waiting for measured samples.</div>';
-  return `<article class="device-card live-device" data-node="${id}" data-control-device="${id}">
-    <header><div class="device-title"><span class="device-icon" aria-hidden="true">◉</span><div><h2>${escape(device.name || device.deviceId)}</h2><p>${id} · ${escape(device.gatewayId || 'Unassigned gateway')}</p></div></div><button type="button" class="icon-button" data-settings ${disabled} aria-label="Settings for ${id}">⚙</button></header>
-    <div class="device-status"><span class="pill">${status}</span><span class="node-output ${state?.output==='on'?'is-on':''}">Output: ${escape(state?.output || 'Unavailable')}</span></div>
+  return `<article class="device-card live-device" data-node="${id}" data-access="${device.readOnly?'public':'owner'}" data-control-device="${id}">
+    <header><div class="device-title"><span class="device-icon" aria-hidden="true">◉</span><div><h2>${escape(device.name || device.deviceId)}</h2><p>${id} · ${escape(device.gatewayId || 'Unassigned gateway')}</p></div></div><button type="button" class="icon-button" ${device.readOnly?'hidden':''} data-settings ${disabled} aria-label="Settings for ${id}">⚙</button></header>
+    <div class="device-status"><span class="pill">${status}</span><span ${device.readOnly?'hidden':''} class="node-output ${state?.output==='on'?'is-on':''}">Output: ${escape(state?.output || 'Unavailable')}</span></div>
     <p class="live-warning" ${result.error || stale || invalid?'':'hidden'}>${escape(result.error || (invalid?'The sensor reported an invalid reading.':reasons[result.reason] || 'Reading is not current. Controls are unavailable.'))}</p>
     <p class="live-warning" ${device.gatewayId==='gw-mock'?'':'hidden'}>Test source — this is not a physical sensor.</p>
     <div class="metrics"><div><span class="metric-label">Temperature</span><strong>${invalid?'Unavailable':number(sample?.readings?.temperatureC,' °C')}</strong><span class="metric-caption">Ambient temperature</span></div><div><span class="metric-label">Humidity</span><strong>${invalid?'Unavailable':number(sample?.readings?.humidityPct,' %')}</strong><span class="metric-caption">Relative humidity</span></div></div>
     <div class="chart-title"><span>TEMPERATURE TREND</span><span>Last 30 observed samples</span></div><div class="live-trend">${trend}</div>
-    <fieldset ${disabled}><legend class="sr-only">Controls for ${id}</legend>
+    <fieldset ${disabled}${device.readOnly?' hidden':''}><legend class="sr-only">Controls for ${id}</legend>
     <div class="node-control"><div><strong>Operating mode</strong><p>Automatic follows your thresholds</p></div><div class="segmented-control" role="group" aria-label="Mode for ${id}">${['auto','manual'].map(mode=>`<button type="button" data-action="set_mode" data-value="${mode}" aria-pressed="${state?.mode===mode}">${mode==='auto'?'Auto':'Manual'}</button>`).join('')}</div></div>
     <div class="node-control"><div><strong>Output control</strong><p>${state?.mode==='manual'?'Change this node only':'Switch to manual to control'}</p></div><button type="button" class="output-toggle" role="switch" aria-label="Output for ${id}" aria-checked="${state?.output==='on'}" data-action="set_output" data-value="${state?.output==='on'?'off':'on'}" ${state?.mode!=='manual' || !['on','off'].includes(state?.output)?'disabled':''}><span></span></button></div>
     </fieldset>
-    <div class="threshold-summary">Auto threshold: ≥ ${number(state?.settings?.tempThresholdC,'°C')} or ≥ ${number(state?.settings?.humidityThresholdPct,'% RH')}</div>
-    <p class="control-result command-status" role="status">${escape(pending?.error || labels[pending?.status] || 'State reported by the node. Commands wait for acknowledgment.')}</p>
-    <button class="button button-subtle" data-retry ${pending?.retry?'':'hidden'} ${paused || stale || result.error?'disabled':''}>Check/retry same request</button>
+    <div class="threshold-summary" ${device.readOnly?'hidden':''}>Auto threshold: ≥ ${number(state?.settings?.tempThresholdC,'°C')} or ≥ ${number(state?.settings?.humidityThresholdPct,'% RH')}</div>
+    <p class="control-result command-status" role="status">${device.readOnly?'Public readings · Only the assigned owner can control this node.':escape(pending?.error || labels[pending?.status] || 'State reported by the node. Commands wait for acknowledgment.')}</p>
+    <button type="button" class="button button-subtle" data-remove ${device.removable?'':'hidden'} ${!terminal(pending)?'disabled':''}>Remove from my account</button>
+    <button class="button button-subtle" data-retry ${pending?.retry && !device.readOnly?'':'hidden'} ${paused || stale || result.error?'disabled':''}>Check/retry same request</button>
     <footer class="node-footer"><span>Measured · local time</span><time>${escape(measured)}</time></footer>
     <dialog class="live-settings" aria-label="Settings for ${id}"><form class="threshold-form"><header><h2>Automatic control settings</h2><button type="button" data-close aria-label="Close settings">×</button></header><p>${id} · Output turns on when either threshold is reached.</p><label>Temperature threshold (°C)<input name="temp" type="number" min="10" max="40" step="0.01" value="${escape(state?.settings?.tempThresholdC ?? '')}" required></label><label>Humidity threshold (% RH)<input name="humidity" type="number" min="10" max="95" step="0.01" value="${escape(state?.settings?.humidityThresholdPct ?? '')}" required></label><footer><button type="button" data-close>Cancel</button><button class="button button-primary" type="submit" ${disabled}>Save thresholds</button></footer></form></dialog>
   </article>`;
 }
-export function mountLiveDashboard(root, api, pending = new Map()) {
+export function mountLiveDashboard(root, api, pending = new Map(), signedIn = true) {
   let disposed=false, busy=false, controller, timer;
   let submitting = false, historyCleanup, historyKey='';
   let paused=false, samples=new Map(), latest=[], events=[];
-  root.innerHTML=`<div class="container dashboard-container live-workspace"><header class="page-header"><div><p class="eyebrow dark-eyebrow">YOUR SENSOR WORKSPACE</p><h1>A clearer view of every node.</h1><p>Your environment, measured by your sensors. Control each node and explore its history.</p></div><div class="page-actions"><button class="button button-subtle" id="pause-live" aria-pressed="false">Pause updates</button><button class="button button-primary" id="reload-live">Refresh readings ↻</button></div></header><div class="summary-grid" id="live-summary"></div><p id="live-status" role="status" aria-live="polite"></p><div class="dashboard-section-heading"><h2>Device overview</h2><span class="meta">°C / % RH · Updates every 15 seconds</span></div><section id="live-cards" class="device-grid live-grid" aria-label="Assigned devices"></section><div class="dashboard-bottom"><section class="card activity-card"><div class="dashboard-section-heading"><h2>Session activity</h2><span class="pill">THIS VISIT</span></div><ul id="activity-list"><li>Waiting for your devices.</li></ul></section><section class="insight-card"><span class="insight-icon" aria-hidden="true">✦</span><h2>Curious about a reading?</h2><p>Ask about your nodes’ latest temperature, humidity, mode, or output.</p><button class="button button-subtle" data-open-assistant>Ask about your nodes ↗</button></section></div><div id="live-history"></div><div id="node-registration"></div><p class="workspace-note">Card trends show measurements observed during this visit. Open history for stored and recovered readings. Pausing updates does not stop the sensors.</p></div>`;
+  root.innerHTML=`<div class="container dashboard-container live-workspace"><header class="page-header"><div><p class="eyebrow dark-eyebrow">YOUR SENSOR WORKSPACE</p><h1>A clearer view of every node.</h1><p>Anyone can view live readings. Sign in to chat or manage nodes assigned to you.</p></div><div class="page-actions"><button class="button button-subtle" id="pause-live" aria-pressed="false">Pause updates</button><button class="button button-primary" id="reload-live">Refresh readings ↻</button></div></header><div class="summary-grid" id="live-summary"></div><p id="live-status" role="status" aria-live="polite"></p><div class="dashboard-section-heading"><h2>Device overview</h2><span class="meta">°C / % RH · Updates every 15 seconds</span></div><section id="live-cards" class="device-grid live-grid" aria-label="Sensor readings"></section><div class="dashboard-bottom"><section class="card activity-card"><div class="dashboard-section-heading"><h2>Session activity</h2><span class="pill">THIS VISIT</span></div><ul id="activity-list"><li>Waiting for your devices.</li></ul></section><section class="insight-card"><span class="insight-icon" aria-hidden="true">✦</span><h2>Curious about a reading?</h2><p>Sign in to ask about the latest public readings.</p><button class="button button-subtle" data-open-assistant>Ask Smart Assistant ↗</button></section></div><div id="live-history"></div><div id="node-registration"></div><p class="workspace-note">Card trends show measurements observed during this visit. Open history for stored and recovered readings. Pausing updates does not stop the sensors.</p></div>`;
   const cards=root.querySelector('#live-cards'), status=root.querySelector('#live-status'), button=root.querySelector('#reload-live');
-  const cleanupRegistration=mountRegistration(root.querySelector('#node-registration'),api,()=>load());
+  const cleanupRegistration=signedIn ? mountRegistration(root.querySelector('#node-registration'),api,()=>load()) : ()=>{};
   const pauseButton=root.querySelector('#pause-live');
   function activity(message){
     events.unshift({message,time:new Date().toLocaleTimeString()});events=events.slice(0,12);
@@ -65,12 +66,16 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
     for (const [d,r] of latest) {
       template.innerHTML=readingCard(d,r,pending.get(d.deviceId),samples.get(d.deviceId) || [],paused);
       const next=template.content.firstElementChild, existing=mounted.get(d.deviceId);
-      if (existing) { updateCard(existing,next); mounted.delete(d.deviceId); }
+      if (existing) {
+        if(existing.dataset.access!==next.dataset.access) { existing.replaceWith(next);bindControls(next); }
+        else updateCard(existing,next);
+        mounted.delete(d.deviceId);
+      }
       else { cards.append(next); bindControls(next); }
     }
     for (const obsolete of mounted.values()) obsolete.remove();
     const recent=latest.filter(([,r])=>!r.error && !r.stale && r.sample && Number.isFinite(r.sample.ts) && Date.now()-r.sample.ts<=30000 && r.sample.ts<=Date.now()+5000).length;
-    root.querySelector('#live-summary').innerHTML=`<div><span class="summary-symbol">◉</span><strong>${latest.length} ${latest.length===1?'node':'nodes'}</strong><small>Assigned to your account</small></div><div><span class="summary-symbol">◷</span><strong>${paused?'Paused':recent+' recent'}</strong><small>${paused?'Display updates paused':'Readings within 30 seconds'}</small></div><div><span class="summary-symbol">▦</span><strong>${escape([...new Set(latest.map(([d])=>d.gatewayId).filter(Boolean))].join(', ') || '—')}</strong><small>Assigned gateway</small></div><div><span class="summary-symbol">↗</span><strong>us-east-2</strong><small>AWS region</small></div>`;
+    root.querySelector('#live-summary').innerHTML=`<div><span class="summary-symbol">◉</span><strong>${latest.length} ${latest.length===1?'node':'nodes'}</strong><small>Visible sensors</small></div><div><span class="summary-symbol">◷</span><strong>${paused?'Paused':recent+' recent'}</strong><small>${paused?'Display updates paused':'Readings within 30 seconds'}</small></div><div><span class="summary-symbol">▦</span><strong>${escape([...new Set(latest.map(([d])=>d.gatewayId).filter(Boolean))].join(', ') || '—')}</strong><small>Gateway</small></div><div><span class="summary-symbol">↗</span><strong>us-east-2</strong><small>AWS region</small></div>`;
   }
   pauseButton.addEventListener('click',()=>{
     paused=!paused;pauseButton.setAttribute('aria-pressed',String(paused));pauseButton.textContent=paused?'Resume updates':'Pause updates';
@@ -81,16 +86,29 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
     if (disposed || busy || submitting) return;
     busy=true;button.disabled=true;pauseButton.disabled=true;status.textContent='Loading your device readings…';
     controller=new AbortController();
+    let publicPairs=[];
+    let publicUnavailable=false;
     try {
-      const devices=await api.list(controller.signal);
+      if (api.publicReadings) {
+        try {
+          const rows=await api.publicReadings(controller.signal);
+          publicPairs=rows.map(r=>[{deviceId:r.deviceId,gatewayId:r.gatewayId,readOnly:true},r]);
+        } catch (e) {
+          if(e.name==='AbortError')throw e;
+          publicUnavailable=true;
+        }
+      }
+      if(disposed)return;
+      const devices=signedIn ? await api.list(controller.signal) : [];
       const results=[];
       // Bounded concurrency for the small project API throttle limits.
       for (const device of devices) {
         try { results.push(await api.state(device.deviceId,controller.signal)); }
-        catch(e) { if (e.name==='AbortError' || [401,403].includes(e.status)) throw e; results.push({error:e.message,...(e.status!==404 && {sample:latest.find(([d])=>d.deviceId===device.deviceId && d.gatewayId===device.gatewayId)?.[1].sample})}); }
+        catch(e) { if (e.name==='AbortError' || [401,403].includes(e.status)) throw e; if(e.status===404){results.push(null);continue;} results.push({error:e.message,...(e.status!==404 && {sample:latest.find(([d])=>d.deviceId===device.deviceId && d.gatewayId===device.gatewayId)?.[1].sample})}); }
       }
       if(disposed)return;
-      for (const device of devices) {
+      const assigned=devices.filter((_,i)=>results[i]!==null);
+      for (const device of assigned) {
         const p=pending.get(device.deviceId);
         if (!p || ['applied','rejected','unconfirmed','failed'].includes(p.status)) continue;
         if (p.cmdId) {
@@ -100,31 +118,37 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
         if (!['applied','rejected'].includes(p.status) && Date.now() >= p.deadline) { p.status='unconfirmed';p.retry=false;p.error=null; }
       }
       if(disposed)return;
-      for (const id of pending.keys()) if (!devices.some(d=>d.deviceId===id)) pending.delete(id);
-      const previous=latest;latest=devices.map((d,i)=>[d,results[i]]);
-      for(const id of samples.keys())if(!devices.some(d=>d.deviceId===id))samples.delete(id);
+      for (const id of pending.keys()) if (!assigned.some(d=>d.deviceId===id)) pending.delete(id);
+      const previous=latest, byId=new Map(publicPairs.map(pair=>[pair[0].deviceId,pair]));
+      devices.forEach((d,i)=>{if(results[i])byId.set(d.deviceId,[{...d,removable:!!api.remove},results[i]]);});
+      latest=[...byId.values()];
+      for(const id of samples.keys())if(!byId.has(id))samples.delete(id);
       latest.forEach(([d,r])=>{
         const old=previous.find(([item])=>item.deviceId===d.deviceId);
         if(!old)activity(`${d.deviceId}: readings loaded.`);
         else if(JSON.stringify(old[1].sample?.state)!==JSON.stringify(r.sample?.state))activity(`${d.deviceId}: reported state updated.`);
         let points=samples.get(d.deviceId) || [];
-        if(points.length && points.at(-1).gatewayId!==d.gatewayId)points=[];
+        if(points.length && (points.at(-1).gatewayId!==d.gatewayId || !!old?.[0].readOnly!==!!d.readOnly))points=[];
         if(r.error){samples.delete(d.deviceId);return;}
         const p=r.sample;
         if(p && Number.isFinite(p.ts) && p.ts<=Date.now()+5000 && p.source==='live' && p.gatewayId===d.gatewayId && !points.some(x=>x.ts===p.ts))points.push(p);
         samples.set(d.deviceId,points.sort((a,b)=>a.ts-b.ts).slice(-30));
       });
       paint();
-      const key=JSON.stringify(devices.map(d=>[d.deviceId,d.gatewayId]));
+      const key=JSON.stringify(assigned.map(d=>[d.deviceId,d.gatewayId]));
       if(key!==historyKey){
         historyCleanup?.();historyCleanup=null;historyKey=key;
-        if(devices.length && api.history)historyCleanup=mountHistory(root.querySelector('#live-history'),api,devices);
+        if(assigned.length && api.history)historyCleanup=mountHistory(root.querySelector('#live-history'),api,assigned);
       }
-      status.textContent=devices.length ? `Checked AWS at ${new Date().toLocaleTimeString()}. Measurement times are shown below.` : 'No devices are assigned to this account yet.';
+      status.textContent=(publicUnavailable?'Public readings are temporarily unavailable. ':'')+
+        (latest.length ? `Checked AWS at ${new Date().toLocaleTimeString()}. Measurement times are shown below.` :
+          api.publicReadings?'No public sensor readings are available yet.':'No devices are assigned to this account yet.');
     } catch(e) {
       if(disposed || e.name==='AbortError')return;
       if ([401,403].includes(e.status)) {
-        cards.replaceChildren();latest=[];samples.clear();events=[];root.querySelector('#live-summary').replaceChildren();root.querySelector('#activity-list').replaceChildren();historyCleanup?.();historyCleanup=null;historyKey='';
+        cards.replaceChildren();latest=publicPairs;pending.clear();samples.clear();events=[];root.querySelector('#live-summary').replaceChildren();root.querySelector('#activity-list').replaceChildren();historyCleanup?.();historyCleanup=null;historyKey='';if(publicPairs.length)paint();
+      } else if (publicPairs.length) {
+        latest=publicPairs;samples.clear();historyCleanup?.();historyCleanup=null;historyKey='';paint();
       } else {
         latest=latest.map(([d,r])=>[d,{...r,error:'Refresh failed. Showing the last received reading; controls are unavailable.'}]);
         paint();
@@ -145,7 +169,9 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
   }
   async function send(deviceId,action,params,retry=false) {
     if (disposed || submitting || busy || paused) return;
-    const current=latest.find(([d])=>d.deviceId===deviceId)?.[1];
+    const pair=latest.find(([d])=>d.deviceId===deviceId);
+    if(!pair || pair[0].readOnly)return;
+    const current=pair[1];
     const ts=current?.sample?.ts;
     if(!current || current.error || current.stale || !Number.isFinite(ts) || Date.now()-ts>30000 || ts>Date.now()+5000){load();return;}
     if(!retry && !terminal(pending.get(deviceId)))return;
@@ -162,9 +188,30 @@ export function mountLiveDashboard(root, api, pending = new Map()) {
       p.error=e.message + (p.retry ? ' Delivery may have occurred. Use the same-request retry to check safely.' : '');
     } finally { submitting=false;if(!disposed)load(); }
   }
+  async function remove(deviceId) {
+    if (disposed || busy || submitting || !terminal(pending.get(deviceId)) ||
+        !latest.some(([d])=>d.deviceId===deviceId && d.removable)) return;
+    if (!window.confirm(`Remove ${deviceId} from your account? Its live readings stay public. Contact the project operator to add it back.`)) return;
+    submitting=true;
+    clearTimeout(timer);
+    let error;
+    try {
+      await api.remove(deviceId,controller.signal);
+      pending.delete(deviceId);
+      latest=latest.filter(([d])=>d.deviceId!==deviceId);
+      historyCleanup?.();historyCleanup=null;historyKey='';
+      paint();
+    } catch (e) { error=e; }
+    finally { submitting=false; }
+    if(disposed)return;
+    if(error) { status.textContent=error.message;schedule();return; }
+    await load();
+    if(!disposed)status.textContent=`${deviceId} was removed from your account. Its live readings are still public.`;
+  }
   function bindControls(section) {
       const deviceId=section.dataset.controlDevice;
       section.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>send(deviceId,b.dataset.action,b.dataset.action==='set_mode'?{mode:b.dataset.value}:{output:b.dataset.value})));
+      section.querySelector('[data-remove]').addEventListener('click',()=>remove(deviceId));
       const modal=section.querySelector('dialog');
       section.querySelector('[data-settings]')?.addEventListener('click',()=>modal.showModal());
       section.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>modal.close()));

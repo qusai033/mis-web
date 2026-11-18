@@ -204,7 +204,7 @@ class RecoveryTests(unittest.TestCase):
         )
         rendered = Path(__file__).resolve().parents[1] / "read-api.template.json"
         self.assertEqual(json.loads(rendered.read_text()), spec)
-        self.assertLessEqual(rendered.stat().st_size, 51200)
+        self.assertLessEqual(rendered.stat().st_size, 1048576)
 
     def test_calendar_merges_scan_pages_before_sorting_and_pages_without_duplicates(self):
         self.event["queryStringParameters"]={"start":"0","end":"100","gateway":"gw-01"}

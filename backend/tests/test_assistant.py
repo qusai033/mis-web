@@ -92,11 +92,27 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(self.call()[0], 400)
         self.clients.assert_not_called()
 
-    def test_no_owned_nodes_never_reads_states_or_invokes_model(self):
+    def test_no_public_or_owned_nodes_returns_no_data_without_invoking_model(self):
         self.owners = {}
-        self.assertEqual(self.call()[0], 404)
+        status, body = self.call()
+        self.assertEqual((status, body["sources"]), (200, []))
         self.states.get_item.assert_not_called()
         self.model.converse.assert_not_called()
+
+    def test_signed_in_nonowner_can_chat_with_public_readings_but_no_control_state(self):
+        self.owners = {}
+        self.devices.get_item.side_effect = lambda **kw: {"Item":{"gatewayId":"gw-01","ownerSub":"other"}}
+        self.states.get_item.side_effect = lambda **kw: {"Item":{
+            "gatewayId":"gw-01","source":"live","ts":99000,"sensorValid":True,
+            "readings":{"temperatureC":24},"state":{"mode":"auto","output":"private-output",
+                                                      "settings":{"tempThresholdC":26}}}}
+        status, body = self.call()
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["sources"]),2)
+        self.assertEqual(body["sources"][0]["temperatureC"],24)
+        self.assertFalse({"mode","output","tempThresholdC","humidityThresholdPct"} & set(body["sources"][0]))
+        prompt = json.loads(self.model.converse.call_args.kwargs["messages"][0]["content"][0]["text"])
+        self.assertEqual(prompt["devices"], body["sources"])
 
     def test_both_nodes_retrieved_and_minimal_data_sent(self):
         code, body = self.call()
