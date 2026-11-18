@@ -65,8 +65,8 @@ function renderBatch(batch, open) {
   const partLabel=`${observed} of ${expected ?? 'unknown'} parts observed`;
   const title=`${batch.gatewayId || 'Unknown gateway'} · ${batch.batchId || 'Unknown batch'}`;
   return `<details class="recovery-batch" data-batch="${escape(batch.key)}" ${open?'open':''}>
-    <summary><strong>${escape(title)}</strong><span>${escape(partLabel)}</span></summary>
-    <p>${escape(interval)} · ${batch.accepted ?? 'Unavailable'} accepted in observed parts. ${escape(status)}${batch.gatewayId==='gw-mock'?' Test source.':''}</p>
+    <summary><strong>${escape(title)}</strong><span class="recovery-part-count">${escape(partLabel)}</span>
+      <span class="recovery-batch-info">${escape(interval)} · ${batch.accepted ?? 'Unavailable'} accepted in observed parts. ${escape(status)}${batch.gatewayId==='gw-mock'?' Test source.':''}</span></summary>
     <div class="table-container" tabindex="0" role="region" aria-label="Recovery parts for ${escape(title)}; scroll to view all columns">
       <table class="recovery-table"><caption>Processed recovery parts</caption><thead><tr><th scope="col">Batch / part</th><th scope="col">Gateway</th><th scope="col">Outage interval</th><th scope="col">Accepted</th><th scope="col">Recorded rejections</th><th scope="col">Reported dropped</th><th scope="col">Uploaded</th><th scope="col">Processed</th></tr></thead><tbody>${recoveryRows(batch.rows)}</tbody></table>
     </div></details>`;

@@ -11,7 +11,7 @@ const part={batchId:'<img src=x onerror=alert(1)>',part:1,parts:2,gatewayId:'gw-
 requests[0].resolve({records:[part],nextToken:'next',fetchedAt:200});
 await tick();assert.equal(root.querySelector('img'),null);assert.match(root.textContent,/Test source/);assert.match(root.textContent,/50\+/);assert.match(root.textContent,/Partial results/);
 assert.match(root.textContent,/1 of 2 parts observed/);
-assert.match(root.textContent,/1 not seen in loaded results/);
+assert.match(root.querySelector('summary').textContent,/1 not seen in loaded results/);
 root.querySelector('details').open=true;
 root.querySelector('[data-more]').click();root.querySelector('[data-more]').click();assert.equal(requests.length,2);assert.equal(requests[1].token,'next');
 requests[1].resolve({records:[part,{...part,part:2,accepted:8,processedAt:300},
