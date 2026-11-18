@@ -71,6 +71,6 @@ Amplify serves `main`. The API CloudFormation stack `mis-read-api` uses WebsiteO
 
 Never commit private keys, certificates, passwords, tokens or claim codes. Frontend VITE_* values are public build inputs.
 
-ChatGPT/Codex assisted with planning, implementation, tests and documentation. The team integrates, reviews and demonstrates the system. Preserve the website Resources disclosure and confirm actual contribution percentages before submission.
+AI tools supported development through coding assistance, troubleshooting, and documentation organization. Preserve the website Resources disclosure and confirm actual contribution percentages before submission.
 
 See the [firmware baseline and reconnect test](docs/FIRMWARE_BASELINE.md) for the hardware-aws source revision, build commands and evidence still needed.
