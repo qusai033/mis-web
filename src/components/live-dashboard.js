@@ -95,14 +95,24 @@ export function mountLiveDashboard(root, api, pending = new Map(), signedIn = tr
     const count=publicUnavailable?'Unknown':`${latest.length} ${latest.length===1?'node':'nodes'}`;
     root.querySelector('#live-summary').innerHTML=`<div><strong>${count}</strong><small>Visible sensors</small></div><div><strong>${paused?'Paused':publicUnavailable?'—':recent+' recent'}</strong><small>${paused?'Display updates paused':'Valid readings within 30 seconds'}</small></div><div><strong>${escape([...new Set(latest.map(([d])=>d.gatewayId).filter(Boolean))].join(', ') || '—')}</strong><small>Gateway</small></div>`;
   }
+  const pausedMessage=signedIn?'Updates paused. Resume or refresh before sending commands.':'Updates paused. The sensors are still measuring.';
   pauseButton.addEventListener('click',()=>{
+    if (busy || submitting) return;
     paused=!paused;pauseButton.setAttribute('aria-pressed',String(paused));pauseButton.textContent=paused?'Resume updates':'Pause updates';
     clearTimeout(timer);activity(paused?'Display updates paused. Sensors continue measuring.':'Display updates resumed.');
-    if(paused){paint();status.textContent='Updates paused. Resume or refresh before sending commands.';}else load();
+    if(paused){paint();showStatus(pausedMessage);}else load();
   });
+  function refreshBusy(value) {
+    // Keep toolbar buttons in the tab order during periodic network requests.
+    // Their handlers ignore requests while busy instead of disabling native focus.
+    for (const control of [button,pauseButton]) {
+      if (value) control.setAttribute('aria-disabled','true');
+      else control.removeAttribute('aria-disabled');
+    }
+  }
   async function load() {
     if (disposed || busy || submitting) return;
-    busy=true;button.disabled=true;pauseButton.disabled=true;
+    busy=true;refreshBusy(true);
     if(!started || status.textContent.startsWith('Updates paused'))showStatus('Loading sensor readings…');
     started=true;
     controller=new AbortController();
@@ -164,7 +174,7 @@ export function mountLiveDashboard(root, api, pending = new Map(), signedIn = tr
       }
       const visibleCache=latest.some(([,r])=>r.lastKnown);
       showStatus(publicUnavailable ? publicReadingsUnavailable(visibleCache) :
-        paused ? 'Updates paused. Resume or refresh before sending commands.' :
+        paused ? pausedMessage :
         latest.length ? '' :
         api.publicReadings?'No public sensor readings are available yet.':'No devices are assigned to this account yet.');
     } catch(e) {
@@ -183,7 +193,7 @@ export function mountLiveDashboard(root, api, pending = new Map(), signedIn = tr
         const link=document.createElement('a');link.href='#/login';link.textContent=' Sign in';status.append(link);
       }
     } finally {
-      if(!disposed){busy=false;button.disabled=false;pauseButton.disabled=false;schedule();}
+      if(!disposed){busy=false;refreshBusy(false);schedule();}
     }
   }
   function schedule(){
@@ -200,7 +210,7 @@ export function mountLiveDashboard(root, api, pending = new Map(), signedIn = tr
     const ts=current?.sample?.ts;
     if(!current || current.error || current.stale || !Number.isFinite(ts) || Date.now()-ts>30000 || ts>Date.now()+5000){load();return;}
     if(!retry && !terminal(pending.get(deviceId)))return;
-    clearTimeout(timer);submitting=true;pauseButton.disabled=true;
+    clearTimeout(timer);submitting=true;refreshBusy(true);
     let p=pending.get(deviceId);
     if (!retry) { p={body:{requestId:crypto.randomUUID(),action,params},status:'sending',deadline:Date.now()+75000};pending.set(deviceId,p); }
     paint();
@@ -244,7 +254,7 @@ export function mountLiveDashboard(root, api, pending = new Map(), signedIn = tr
       section.querySelector('[data-retry]')?.addEventListener('click',()=>send(deviceId,null,null,true));
       section.querySelector('form')?.addEventListener('submit',event=>{event.preventDefault();if(!event.currentTarget.reportValidity())return;if(busy || submitting || paused)return;const data=new FormData(event.currentTarget);modal.close();send(deviceId,'set_settings',{tempThresholdC:Number(data.get('temp')),humidityThresholdPct:Number(data.get('humidity'))});});
   }
-  function reload(){paused=false;pauseButton.textContent='Pause updates';pauseButton.setAttribute('aria-pressed','false');clearTimeout(timer);load();}
+  function reload(){if(busy || submitting)return;paused=false;pauseButton.textContent='Pause updates';pauseButton.setAttribute('aria-pressed','false');clearTimeout(timer);load();}
   button.addEventListener('click',reload);
   load();
   return ()=>{disposed=true;clearTimeout(timer);controller?.abort();historyCleanup?.();cleanupRegistration();};

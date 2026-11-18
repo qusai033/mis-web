@@ -2319,7 +2319,7 @@ dialog footer {
 .live-workspace .output-toggle { width:58px; height:44px; padding:8px; flex-shrink:0; }
 .live-workspace .output-toggle > span { width:28px; height:28px; }
 .live-workspace .output-toggle[aria-checked="true"] > span { transform:translateX(14px); }
-.live-workspace button:disabled { cursor:not-allowed; opacity:.5; }
+.live-workspace button:disabled, .live-workspace button[aria-disabled="true"] { cursor:not-allowed; opacity:.5; }
 .live-workspace .metrics strong { font-size:clamp(25px,3vw,42px); }
 .live-workspace .node-output { margin-top:12px; }
 .live-trend { min-height:160px; }

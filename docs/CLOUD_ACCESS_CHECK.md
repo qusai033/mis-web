@@ -1,5 +1,7 @@
 # Cloud access check
 
+For a release check without signing in, run `python3 tools/check_cloud_access.py --release`. That mode checks the public response, production CORS and anonymous denial on `/devices`; see the [release order and recovery steps](PUBLIC_ACCESS.md#deploy-and-verify). The account-based checks below cover different behavior.
+
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
 Run this against the existing deployed API. No stack update, website deployment, AWS CLI credentials or extra Python packages are needed. This script does not submit device commands, register nodes, switch gateways or modify infrastructure. It works with mock data while physical hardware is pending.

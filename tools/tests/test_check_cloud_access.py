@@ -1,5 +1,7 @@
 import base64
 import contextlib
+from copy import deepcopy
+from email.message import Message
 import importlib.util
 import io
 import json
@@ -184,6 +186,76 @@ class TransportTest(unittest.TestCase):
             client = cloud.Transport()
             with patch.object(client.opener, "open", return_value=response):
                 self.assertEqual((200, None, expected), client("GET", "/devices"))
+
+
+class ReleaseCheckTest(unittest.TestCase):
+    def test_public_contract_matches_real_empty_stale_and_recent_responses(self):
+        base = {"deviceId": "node-01", "gatewayId": "gw-01", "stale": False, "sample": {
+            "ts": 1795000000000, "source": "live", "gatewayId": "gw-01", "sensorValid": True,
+            "readings": {"temperatureC": 21.5, "humidityPct": 42}
+        }}
+        for rows in ([], [base], [dict(base, stale=True, sample=None)]):
+            self.assertTrue(cloud.public_payload({"devices": rows}))
+        self.assertFalse(cloud.public_payload({"devices": [base, base]}))
+        self.assertFalse(cloud.public_payload({"devices": [], "ownerSub": "PRIVATE"}))
+        for key, value in (("sensorValid", False), ("state", "PRIVATE"), ("ts", True), ("ts", float("nan")),
+                           ("readings", {"humidityPct": 101}), ("readings", {"temperatureC": {"private": True}})):
+            row = deepcopy(base)
+            row["sample"][key] = value
+            with self.subTest(key=key, value=value):
+                self.assertFalse(cloud.public_payload({"devices": [row]}))
+
+    def test_empty_public_response_passes_but_network_http_cors_or_body_errors_fail(self):
+        expected_origin = [cloud.PRODUCTION_ORIGIN]
+        ok_public = (200, {"devices": []}, None, expected_origin)
+        ok_private = (401, {"message": "Unauthorized"}, None, [])
+        for public, private, code in (
+            (ok_public, ok_private, 0),
+            ((None, None, "network_error", []), ok_private, 1),
+            ((404, {"message": "Not found"}, None, expected_origin), ok_private, 1),
+            ((200, {"devices": []}, None, []), ok_private, 1),
+            ((200, {"devices": []}, None, ["*"]), ok_private, 1),
+            ((200, {"devices": []}, None, expected_origin * 2), ok_private, 1),
+            ((200, {"devices": [], "ownerSub": "PRIVATE"}, None, expected_origin), ok_private, 1),
+            (ok_public, (401, {"message": "Denied", "devices": ["PRIVATE"]}, None, []), 1),
+            (ok_public, (200, {"devices": []}, None, []), 1),
+        ):
+            with self.subTest(public=public, private=private):
+                responses = {"/public/readings": public, "/devices": private}
+                with contextlib.redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(code, cloud.check_release(responses.__getitem__))
+                self.assertNotIn("PRIVATE", report.getvalue())
+                if code == 0:
+                    self.assertIn("0 with recent measurements", report.getvalue())
+
+    def test_release_mode_sends_only_two_unauthenticated_gets_and_never_prompts(self):
+        def reply(request, timeout):
+            self.assertEqual("GET", request.method)
+            self.assertIsNone(request.data)
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(cloud.PRODUCTION_ORIGIN, request.get_header("Origin"))
+            self.assertEqual(10, timeout)
+            headers = Message()
+            headers.add_header("Access-Control-Allow-Origin", cloud.PRODUCTION_ORIGIN)
+            if request.full_url == cloud.API + "/devices":
+                raise HTTPError(request.full_url, 401, "Unauthorized", headers,
+                                io.BytesIO(b'{"message":"Unauthorized"}'))
+            self.assertEqual(cloud.API + "/public/readings", request.full_url)
+            response = io.BytesIO(b'{"devices":[]}')
+            response.code = 200
+            response.headers = headers
+            return response
+
+        with patch.object(cloud, "hidden_token") as token_prompt, \
+                patch.object(cloud, "save_report") as write_report, \
+                patch.object(cloud, "build_opener") as opener, contextlib.redirect_stdout(io.StringIO()):
+            opener.return_value.open.side_effect = reply
+            self.assertEqual(0, cloud.main(["--release"]))
+            self.assertEqual(2, opener.return_value.open.call_count)
+            token_prompt.assert_not_called()
+            write_report.assert_not_called()
+        with self.assertRaises(ValueError):
+            cloud.Transport().release_read("/assistant")
 
 
 if __name__ == "__main__":
