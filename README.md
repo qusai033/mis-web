@@ -21,7 +21,6 @@ Qusai reports the redesigned dashboard, physical controls, repeated reconnect ch
 | `aws/` | Audit, provisioning, gateway cutover and verification tools |
 | `tools/` | Claim-code preparation and cloud access/command-isolation checks |
 | `docs/` | Setup guides, architecture, submission draft and evidence |
-| `archive/ble-handshake/` | Early BLE experiment, retained for reference; not production firmware |
 
 The local simulation modules remain developer test fixtures; the production app does not import them or offer a simulator route.
 
@@ -62,6 +61,7 @@ Run `npm run dev` for local frontend development. Build output is `dist/`. Board
 - [Architecture](docs/ARCHITECTURE.md), [submission draft](docs/SUBMISSION_REPORT.md), [submission checklist](docs/SUBMISSION_CHECKLIST.md)
 - [Team contribution worksheet](docs/TEAM.md)
 - [Cloud access checks](docs/CLOUD_ACCESS_CHECK.md)
+- [Build the D2L milestone ZIP](docs/SUBMISSION_CHECKLIST.md#build-the-milestone-zip)
 
 Older handoff documents retain dated evidence and pending items; the November 13 status in CONSOLIDATION.md supersedes their progress descriptions. Course requirements and team contributions still require team confirmation. The available hardware is ESP-WROOM-32; this repository does not establish instructor approval for any difference from the assignment's ESP32-S3 requirement.
 

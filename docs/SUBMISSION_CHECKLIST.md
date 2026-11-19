@@ -40,4 +40,17 @@ Milestone November 20 11:59 PM: ≤5-minute physical one-node BLE/cloud/web demo
 
 Final archive includes device, gateway, server and frontend source and documentation; exclude installed node_modules, virtualenvs, build caches, credentials and device certificates. Consolidate reviewed branches into main and check Amplify/CORS before changing the hosted branch. The rubric both prohibits repository passwords and requests demo login details: clarify a private D2L channel for a dedicated demo account. No credentials in Git.
 
+## Build the milestone ZIP
+
+From a Git checkout containing the reviewed commit on `main`, run:
+
+```bash
+git fetch origin main
+python3 tools/package_milestone.py origin/main --output Make-It-Smart-Milestone.zip
+```
+
+Use a full SHA instead of `origin/main` to recreate a specific submission. The script reads only tracked files from that commit, so dirty files and untracked credentials are ignored. It includes the firmware, server, website, tests, build configuration and documentation. It also excludes known local credential, generated and account-fixture paths even if tracked, and stops on a recognizable private key, certificate or AWS access key ID in an included file. Review the contents before submission.
+
+The ZIP contains a build README, a video checklist of at most five minutes, and a manifest with the exact commit, tree and file hashes. The script validates the ZIP before writing and will not overwrite an existing file. It prints the archive SHA-256 so two builds can be compared. Packaging does not confirm the flashed firmware, physical test, video or D2L submission.
+
 
