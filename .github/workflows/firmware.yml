@@ -1,0 +1,36 @@
+name: Firmware build
+
+on:
+  pull_request:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check the BLE protocol with host fixtures
+        run: |
+          g++ -std=c++11 -Ifirmware/include firmware/tests/protocol_test.cpp -o /tmp/mis-protocol-test
+          /tmp/mis-protocol-test
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.1.19
+      - name: Compile gateway and both nodes with placeholder configuration
+        working-directory: firmware
+        run: |
+          cp include/secrets.example.h include/secrets.h
+          pio run -e gateway -e nano01 -e nano02

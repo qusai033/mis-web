@@ -5,6 +5,7 @@ The team identified `hardware-aws` as its firmware reference. The gateway source
 - Gateway: ESP-WROOM-32, classic ESP32, PlatformIO `gateway` / `esp32dev`. The course specifies ESP32-S3; approval for substitution is not recorded.
 - Nodes: Nano 33 BLE (nRF52840), PlatformIO `nano01` and `nano02`, DHT11 data at D2 and built-in LED. Use the wiring/voltage guidance in [hardware setup](HARDWARE_SETUP.md).
 - Build from `firmware/` with `pio run -e gateway -e nano01 -e nano02`. Upload only the intended target and board, using an ignored `secrets.h` for gateway configuration.
+- The [Firmware build workflow](../.github/workflows/firmware.yml) compiles all three targets with placeholder configuration on firmware pull requests. A successful run establishes compilation only. Record the actual flashed revision, board and serial output separately.
 - Physical gateway `gw-01` uses AWS IoT Core in us-east-2 at `a2ds20sjbhaenl-ats.iot.us-east-2.amazonaws.com`. Production dashboard: https://main.dc7evz86u1m4w.amplifyapp.com.
 - Gateway starts BLE after first MQTT connection. A cold boot without networking does not collect readings. Once running, RAM holds 128 queued readings (about 320 seconds at two samples each five seconds before extra samples); backlog uses groups of up to five. Loss of power discards the queue. Log drops rather than assuming losslessness.
 
