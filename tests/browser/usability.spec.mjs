@@ -7,7 +7,7 @@ async function fixture(page, baseURL, owner) {
   const unexpected=[];
   const mockAuth = `
     import { createAccountController } from '/src/components/account.js';
-    export const getAuthSession = async () => ${owner ? '{tokens:{accessToken:"fixture-only"}}' : '{}'};
+    export const getAuthSession = async () => (${owner ? '{tokens:{accessToken:"fixture-only"}}' : '{}'});
     export const account = createAccountController({
       fetchAuthSession:getAuthSession,
       getCurrentUser: async () => ({userId:'fixture-owner',username:'fixture-owner'}),
