@@ -138,7 +138,7 @@ as evidence of two fresh readings at the time of the public API check.
 | Public dashboard API, follow-up | `node-01` | 1795050484270 | 21.1 °C | 47% RH | Live source, stale at capture |
 | Public dashboard API, follow-up | `node-02` | 1795046920242 | 22.2 °C | 48% RH | Live source, stale at capture |
 
-The team has the original AWS IoT Core console capture for Figure 1. Include it in the private course submission after reviewing what it shows.
+Include the original AWS IoT Core console capture as a figure in the private course submission after reviewing what it shows.
 
 The team reported successful website registration and node control, physical reconnect
 checks and five-minute recovery before the BLE authentication update. Earlier mock
