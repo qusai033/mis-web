@@ -1,5 +1,19 @@
 # Website keyboard and small-screen review
 
+## Browser regression suite
+
+The pull request checks now run Chromium against the repository app at **360 × 640**, **768 × 1024**, and **1366 × 900**. They render the guest dashboard and the owner settings, history, pairing form and assistant using synthetic accounts and API responses. Checks cover page width, labels, readable claim feedback, keyboard focus including Escape, focus during polling, and input/send controls in a shortened **360 × 350** viewport. They do not contact AWS or perform real ownership changes.
+
+The workflow saves the screenshots as the `usability-screenshots` artifact, with Chromium version, dimensions and tested Git revision in the job log. Capture includes only synthetic data and blank claim fields. To run locally:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+Set `MIS_BROWSER_SCREENSHOTS=1` to save local screenshots to `test-results/`. The shortened viewport checks layout, but it does not show a real operating system keyboard or exercise a screen reader. The signed-in real-phone keyboard and assistive-technology checks below are still required.
+
 ## November 18 follow-up — public dashboard
 
 Production dashboard checked signed out in desktop Chrome at 1363 × 936 CSS pixels. The source baseline for this review was main commit `4cd95b0c30f4f2930bf0efbdd9d430a8b0fc6525`; the hosted UI showed the public dashboard from PR #42. The exact deployed build SHA was not read from Amplify.

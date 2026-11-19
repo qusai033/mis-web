@@ -10,7 +10,7 @@ Deploy the reviewed backend template to the existing `mis-read-api` stack with i
 4. If an unused card is lost or compromised, verify the node and run `--revoke-pairing-card` before preparing a replacement. A card is valid until consumed or revoked. An already claimed node is not recoverable using its old card; there is no ownership-transfer route.
 5. For live acceptance, use a never-assigned physical test node: sign in with two accounts, claim it from the intended first account, verify readings, then confirm the second account cannot replay the card or read the node. Do not use an already-owned production node for this check.
 
-Temporary one-hour codes still work. The tool refuses to issue a temporary code while an unused pairing card is active. A newly issued same-account demonstration code is tied to the original owner, including when an expired code is reissued. Any pre-upgrade demonstration code has the old behavior until replaced or expired; allow that window to lapse before relying on the owner binding.
+Temporary one-hour codes still work. The tool refuses to issue a temporary code while an unused pairing card is active. A same-account demonstration code is tied to the original owner, including when an expired code is reissued. If a registry row is marked previously assigned but has no verified prior-owner binding, the backend rejects its unbound code and the tool refuses to issue another. Have an operator verify the former owner's identity before restoring a binding. An unmarked legacy row may lack ownership evidence, so verify first-time eligibility independently.
 
 ## Provisioning codes
 

@@ -45,8 +45,18 @@ def prepare(table, device, *, reclaim=None, pairing=False, revoke=False):
         values.update({':owner': owner, ':true': True})
         update += ', claimOwnerSub = :owner, everClaimed = :true REMOVE ownerSub'
     else:
-        # Reissuing an expired demonstration code must keep the recipient binding.
         guard += 'attribute_not_exists(ownerSub)'
+        if 'claimOwnerSub' in item:
+            bound = item['claimOwnerSub']
+            if not isinstance(bound, str) or not bound:
+                raise ValueError('Invalid prior-owner binding. No code was issued.')
+            # Keep the binding we observed, including on a retry after expiry.
+            guard += ' AND claimOwnerSub = :bound'
+            values[':bound'] = bound
+        elif 'everClaimed' in item:
+            raise ValueError('Previously assigned node has no verified owner binding. No code was issued.')
+        else:
+            guard += ' AND attribute_not_exists(everClaimed) AND attribute_not_exists(claimOwnerSub)'
     table.update_item(Key=key, ConditionExpression=guard, UpdateExpression=update,
                       ExpressionAttributeNames={'#s': 'status'}, ExpressionAttributeValues=values)
     return code
