@@ -27,10 +27,13 @@ jobs:
         run: |
           g++ -std=c++11 -Ifirmware/include firmware/tests/protocol_test.cpp -o /tmp/mis-protocol-test
           /tmp/mis-protocol-test
+          g++ -std=c++11 -Ifirmware/include firmware/tests/ble_auth_test.cpp -lcrypto -o /tmp/mis-ble-auth-test
+          /tmp/mis-ble-auth-test
       - name: Install PlatformIO
         run: python -m pip install platformio==6.1.19
       - name: Compile gateway and both nodes with placeholder configuration
         working-directory: firmware
         run: |
           cp include/secrets.example.h include/secrets.h
+          cp include/ble_secrets.example.h include/ble_secrets.h
           pio run -e gateway -e nano01 -e nano02

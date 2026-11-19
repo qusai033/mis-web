@@ -1,85 +1,229 @@
-# Make It Smart — submission report draft
+# Make It Smart — project report and user manual
 
-> Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
+University of Arizona · ECE 413/513  
+[Live website](https://main.dc7evz86u1m4w.amplifyapp.com/) ·
+[Source repository](https://github.com/qusai033/mis-web) · [HTTP API reference](API.md)
 
-**Status:** team-reported physical integration; serial/AWS evidence for repeated recovery and final artifacts still need review. Historical mock results below are separate.
+Make It Smart monitors temperature and relative humidity at two locations. Each
+sensor node drives its onboard LED independently. In automatic mode a valid reading
+at or above either threshold switches the LED on; in manual mode the user chooses
+the output. The LED is the demonstrated output for this environmental monitoring
+prototype.
 
-## Team and project purpose
+## 1. Project implementation and user manual
 
-Qusai Almustafa (ECE 513), Jerald Matthew Ocaya (ECE 513), and Rocco A Pelano (ECE 413) are building an authenticated IoT temperature/humidity monitoring and control system. Two independently identified sensor nodes report through a BLE-to-MQTT gateway. Users view their assigned devices, inspect recent/historical readings and issue targeted commands. A gateway buffer is intended to preserve readings during a powered network outage.
+### How to use the website
 
-The project combines an Arduino-based node interface, a gateway transport layer, AWS IoT ingestion, DynamoDB storage, authenticated API services and a responsive browser interface. A read-only Amazon Nova Micro assistant answers questions from authorized latest-device snapshots. An administrator recovery page exposes actual ingest accounting without granting ordinary users access to all recovery records.
+1. Open the [Dashboard](https://main.dc7evz86u1m4w.amplifyapp.com/#/dashboard)
+   to view public readings. Check each node's timestamp and freshness. A stale card
+   is the last available observation. **Refresh readings** requests new data;
+   **Pause updates** pauses browser polling while the sensors keep running.
+2. Open **Account**, choose **Create account**, confirm the code received by email,
+   and sign in. Back on the dashboard, use **Add a node to your account** with an
+   eligible device ID and its private pairing or claim code. An already assigned
+   node cannot be claimed by a different account. The team provisions the code
+   privately; do not show it in a recording.
+3. On a node you own, open its settings, enter both thresholds, and save. Select
+   **Manual** to enable output control or **Auto** to resume the automatic rule.
+   Observe that the selected node reports the new mode/output. A pending command,
+   MQTT acknowledgment, or HTTP acceptance alone does not show that the LED changed.
+4. Open the history view for an assigned node, choose the date range, and compare
+   readings by timestamp. Recovered history may arrive after live reporting resumes.
+   Review the timestamp and source before using a value as the latest measurement.
+5. Any signed-in user can ask the Smart Assistant about the available readings.
+   Only the configured administrator can view recovery accounting. Use **Sign out**
+   on the Account page when finished.
 
-## Implemented architecture and behavior
+### Hardware, wiring, and automatic control
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams and [API.md](API.md) for request/response details. The browser uses Cognito access tokens; the backend verifies ownership rather than accepting an owner or gateway supplied by the browser. Registration consumes an expiring private claim code through a conditional registry update. Commands are reserved before MQTT publication and reported as applied only when matching live node acknowledgment is observed.
+- Two Arduino Nano 33 BLE boards (nRF52840), identified as `node-01` and
+  `node-02`, each sample a DHT11 on D2 every five seconds. The onboard LED is
+  the controlled output. Defaults are **26 °C** and **60% RH**. Automatic mode
+  turns the LED off if the reading is invalid.
+- The demonstrated gateway `gw-01` is the **ESP-WROOM-32** (classic ESP32).
+  The assignment specifies ESP32-S3; use the name of the actual board in the
+  demo and attach instructor approval if using the substitution.
+- The following wiring is the repository's configuration for both nodes;
+  verify supply and pull-up against the actual DHT11 module and attach a photo.
+  See [Hardware Setup](HARDWARE_SETUP.md) for wiring, safe signal levels,
+  PlatformIO environments and upload steps.
 
-Live telemetry is written to history and to a conditional latest-state Lambda. That writer accepts only a newer timestamp, preventing delayed/duplicate messages from moving the current view backward. The recovery handler writes old buffered readings only to history, preserving original times and avoiding replacement of latest state. It also records per-part accepted/rejected accounting. The admin page does not equate a log row with complete recovery and does not sum potentially repeated dropped counts.
-
-The assistant is a separate Lambda with no database write or MQTT publish permissions. It retrieves only owned node-01/node-02 records, sends projected readings/state and the question to Nova Micro, and displays an independent server source snapshot beside the answer. Each question is independent. It is not a forecasting model, a general diagnostic tool or an actuator controller.
-
-## Implemented source and physical verification
-
-Web, cloud and firmware source are available on main. The [firmware baseline](FIRMWARE_BASELINE.md) records the hardware branch revision, expected startup and tests still needed. Classic ESP32 (ESP-WROOM-32) is the reported gateway; instructor approval for substituting it for ESP32-S3 is not recorded.
-
-**Complete before submission:** actual board/module names, wiring figure, firmware build logs, five-minute physical recovery result, evidence filenames, video links, contribution matrix and final source commit.
-
-## Demonstrated results
-
-The [validation record](VALIDATION_RECORD.md) contains the evidence and limitations for each result. Supplied outputs established unauthenticated denial and second-account isolation for device listing/state. The user reported working cloud-backed dashboard controls/history and a roughly 90-second mock outage. Ordered-state tests showed first/newer readings accepted and older/duplicate readings ignored; actual IoT-triggered logs showed state updates for both nodes. Alarm and recovery emails were received.
-
-On October 28, the admin page displayed seven historical mock/test upload parts, including parts with 26 and 24 accepted readings. A second account saw administrator denial without records. Actual Nova responses matched both nodes' displayed mock snapshots, identified simulation, declined an unsupported tomorrow-temperature forecast and directed a control request to the dashboard. The already-on output in that control example is not evidence of model execution. These are bounded demonstrations, not an exhaustive security, model accuracy or reliability certification.
-
-The previous implementation run reported 76 Python tests, 20 frontend tests, seven DOM scripts, and successful build/lint checks. Automated AWS mocks cannot establish physical BLE behavior or live model output. Remaining registration, cross-account command/history, assistant isolation/staleness, responsive layout and physical cases are listed separately.
-
-## Engineering lessons from the documented work
-
-The following are project-level observations from the implementation record. Each teammate should review them and add their own specific experience rather than submitting them as invented personal reflections.
-
-1. Resource dependencies must describe actual deployment order. A stage's route-settings keys are strings, so CloudFormation could not infer that the route had to exist first; explicit dependencies and a regression check were needed.
-2. Authentication and authorization are different. A confirmed Cognito account can sign in while legitimately seeing no devices, and ownership does not grant recovery-administrator access.
-3. Transport acknowledgment and application execution are different. A broker PUBACK or BLE write result cannot replace a matching node-reported command result or a database persistence check.
-4. Historical recovery and current state need separate write paths. Preserving old timestamps while using a conditional latest-state writer prevents backlog from being mistaken for a current measurement.
-5. An LLM answer needs visible evidence and a constrained capability boundary. Authorized source snapshots make factual comparison possible, while an IAM role without command/write privileges limits the consequences of generated text.
-
-## Challenges and documented resolutions
-
-1. **Stage rollback failure:** route-specific throttling was applied before POST /assistant existed, and rollback failed on the same setting. The Stage dependency was corrected; only the observed failed resource was skipped during rollback, and its baseline settings were checked before redeployment. Live recovery and assistant results later demonstrated those feature paths.
-2. **CloudShell source-location errors:** unzip could not find the expected archive and subsequent commands ran from the home directory without the template. The workflow was clarified to upload the actual ZIP, check its filename, extract and enter the project folder before deployment.
-3. **Account without assigned devices:** a valid second account returned an empty list and denied access to the primary user's node state. The registry's ownerSub assignment was used for the intended account; the second account's denial was retained as an authorization test.
-4. **Old readings replacing current state:** the earlier direct state write was replaced with a timestamp-conditional Lambda while retaining the history action. Older/duplicate/newer smoke tests and actual MQTT logs verified the new ordering behavior.
-5. **Recovery evidence being misinterpreted:** empty smoke tests, capped rejected lists and repeated dropped counts can make a dashboard misleading. The page displays actual per-part data, labels mock sources and partial scans, and states what the log does not prove; physical full-outage acceptance remains separate.
-
-The later sign-in failure was reported resolved, but its precise cause was not established. Do not invent a password, cache or Cognito configuration diagnosis in the final report.
-
-## Limitations and future improvements
-
-Current evidence is primarily mock-backed. The firmware buffer is volatile and does not guarantee recovery after power loss; BLE is unbonded; bounded duplicate memories do not survive reset. Timestamp-based history keys can overwrite records sharing the same node/time key. History reads are bounded, and admin recovery scanning is not a globally newest-first query. Current ownership includes access to existing history, so unrelated-owner transfer requires a privacy policy and implementation beyond this demo.
-
-The assistant retrieves latest snapshots only, can generate inaccurate language, and uses best-effort route throttling rather than a hard per-user cost quota. Device freshness in the UI and the cloud monitor intentionally use different thresholds. Final testing should report these limits instead of promising general lossless, secure or intelligent behavior.
-
-## References and AI assistance
-
-Source-level references are linked in the [architecture](ARCHITECTURE.md), [hardware handoff](HARDWARE_HANDOFF.md) and existing feature setup guides. Record the actual library versions used in the final firmware, not only proposed versions.
-
-ChatGPT/Codex assisted with planning, source generation, troubleshooting, tests, deployment guidance and documentation. The team performs account deployment, physical assembly, integration tests, review and final submission, and must understand and explain the submitted work. Team members must verify this draft and complete the individual contribution table. Do not infer personal contribution percentages from generated code or commit counts.
-
-## Final artifact placeholders
-
-| Artifact | Final value |
+| Signal | Connection per node |
 | --- | --- |
-| Deployed website | https://main.dc7evz86u1m4w.amplifyapp.com (recheck at submission) |
-| Final source commit / archive | TBD |
-| Hardware wiring figure | TBD |
-| Five-minute physical recovery evidence | TBD |
-| Pitch URL | TBD |
-| Demonstration URL | TBD |
-| Private evaluator access instructions | TBD: approved submission channel, never repository passwords |
+| DHT11 data | Nano D2; add the documented pull-up to 3.3 V if absent from the module |
+| DHT11 ground | Nano GND |
+| DHT11 supply | Nano 3V3 if the module supports it; follow the hardware guide if it requires 5 V |
+| Output | Nano onboard LED, driven by firmware |
 
-## Confirmed team responsibilities
+### Reading and command paths
 
-- **Qusai Almustafa (ECE 513):** AWS/cloud backend, web integration, testing and coordination.
-- **Jerald Matthew Ocaya (ECE 513):** Hardware implementation and integration, including sensor nodes and the ESP32 gateway.
-- **Rocco A Pelano (ECE 413):** UI graphics/visual design and project documentation.
+```mermaid
+flowchart LR
+  N["Two Nano nodes"] -->|BLE| G["ESP32 gateway"]
+  G -->|"MQTT over TLS"| I["AWS IoT Core"]
+  I --> R["DynamoDB history and state"]
+  R -->|"Lambda and API Gateway"| W["Web dashboard"]
+```
 
-These responsibilities were supplied by the team. Component percentages remain unconfirmed; do not infer percentages from commit counts. Confirm any course-required allocation before submission.
+The nodes report a device number, sample counter, validity, measurement, mode, output
+and recent command result over BLE. The gateway timestamps readings and publishes by
+node. AWS IoT rules route telemetry to DynamoDB history and to a Lambda that advances
+latest state only for newer readings. HTTPS API Gateway and Lambda return public
+snapshots or authorized views; the browser refreshes the display without changing
+device state. See [Architecture](ARCHITECTURE.md) and [Device Protocol](DEVICE_PROTOCOL.md).
+
+```mermaid
+flowchart LR
+  W["Owner dashboard"] -->|"HTTPS with Cognito token"| A["API checks ownership"]
+  A -->|MQTT| I["Node command topic"]
+  I --> G["ESP32 gateway"]
+  G -->|BLE| N["Selected node"]
+```
+
+Amazon Cognito issues the access token, and the command Lambda checks the device's
+ownership, parameters and action before publishing. The gateway requires the topic
+and payload to identify the same node and rejects expired commands. The selected Nano
+validates the command, updates its own output, and reports the command token with its
+new state. The dashboard uses that reported result to show completion. The other Nano
+runs independently. Browser-to-website HTTPS is served by Amplify; browser-to-API
+HTTPS is served by API Gateway; gateway-to-IoT TLS uses the provisioned certificate.
+See [Public access](PUBLIC_ACCESS.md), [Controls](CONTROL_SETUP.md), and [Authentication](AUTH_SETUP.md).
+
+### BLE peer identity
+
+A service UUID identifies the protocol and can be shared by both nodes. To distinguish
+our actual boards, the updated firmware filters by the recorded peer address and
+authenticates each link using a different key for each node. Fresh challenges and
+message tags bind commands and readings to that session; counters reject replays.
+This protects which devices the app trusts and which writes reach the LED. It does not
+encrypt the BLE payload or block all radio connection attempts. See [BLE security and
+provisioning](BLE_SECURITY.md) for the coordinated flash and bench verification. The
+earlier physical results below predate this change.
+
+### Offline recovery and Smart Assistant
+
+During a network outage with the gateway powered and BLE running, node acquisition
+continues in its own task. The gateway queues readings with their original reception
+times. The 128-record queue covers about **5 minutes 20 seconds** at the nominal rate
+with both nodes and an initially empty queue. After reconnecting it uploads the backlog
+in batches. The recovery Lambda stores individual rows marked `recovery` in history
+and writes upload accounting separately. It does not replace the latest state. The
+queue is in RAM and cannot recover an outage that also cuts power to the gateway.
+See [Recovery setup](RECOVERY_SETUP.md).
+
+The read-only assistant uses **Amazon Nova Micro** through Amazon Bedrock. Its Lambda
+loads the allowed public and assigned-device snapshots from DynamoDB, sends the
+question with device IDs, measurements and quality/freshness metadata. Mode, output
+and thresholds are included only for nodes assigned to that account. It then returns the answer and the retrieved source values separately. It has no device
+command tools. Unsupported questions should be declined and control requests should
+be directed to the owner's dashboard. See [Assistant setup](ASSISTANT_SETUP.md).
+
+## 2. File descriptions
+
+The [source file guide](FILE_GUIDE.md) describes the individual node and gateway
+firmware files, packet/authentication helpers, Lambda handlers, web components,
+deployment scripts and tests. The [README](../README.md) gives build commands.
+
+## 3. Results
+
+The following readings were provided from the physical `gw-01` pipeline or collected from the deployed API. They are
+separate observations and should not be treated as one simultaneous measurement or
+as evidence of two fresh readings at the time of the public API check.
+
+| Source | Node | Captured timestamp (Unix ms) | Temperature | Humidity | Observed state |
+| --- | --- | --- | --- | --- | --- |
+| AWS IoT Core MQTT | `node-01` | 1794965653765 | 21.1 °C | 54% RH | Auto, LED off; sensor valid |
+| Public dashboard API | `node-01` | 1794966488579 | 21.2 °C | 54% RH | Live source, fresh at capture |
+| Public dashboard API | `node-02` | 1794964921620 | 21.6 °C | 54% RH | Live source, stale at capture |
+| Public dashboard API, follow-up | `node-01` | 1795050484270 | 21.1 °C | 47% RH | Live source, stale at capture |
+| Public dashboard API, follow-up | `node-02` | 1795046920242 | 22.2 °C | 48% RH | Live source, stale at capture |
+
+The team has the original AWS IoT Core console capture for Figure 1. Include it in the private course submission after reviewing what it shows.
+
+The team reported successful website registration and node control, physical reconnect
+checks and five-minute recovery before the BLE authentication update. Earlier mock
+runs exercised administrator recovery views, alert/recovery emails and assistant
+boundaries; those runs are separate from physical acceptance. For the final report,
+attach the following evidence from the demonstrated firmware revision:
+
+| Evidence still needed | What it should show |
+| --- | --- |
+| Board/wiring photo and dashboard | Both physical nodes and gateway; device IDs, readings and timestamps. |
+| Automatic, manual and targeted control | Before/after photos or screenshots of a threshold crossing and a manual change to one node, with the second node unchanged. Return the first node to auto. |
+| ECE 513 recovery | Five-minute disconnect interval with BLE active; recovered DynamoDB history from **both** nodes with original timestamps; fresh live samples after reconnect. |
+| Optional AI demonstration | Answer for both physical nodes that matches the source snapshot, and a question the data cannot answer. |
+| BLE authentication update | Trusted links, an untrusted board rejected, wrong-key rejection, and reconnect plus control tests from the [bench checklist](BLE_SECURITY.md). |
+| Final release identifiers | Exact flashed Git revision, final pitch and demo links, and ESP32-S3 substitution approval if applicable. |
+
+## 4. Lessons learned
+
+- We learned that infrastructure needs explicit deployment dependencies when a route
+  setting contains only a string and CloudFormation cannot infer the route dependency.
+- We learned that a valid sign-in does not establish device ownership or administrator
+  access; both authorizations need their own checks.
+- We learned that an MQTT broker acknowledgment is different from physical execution,
+  which we verify using the node's reported command token and output.
+- We learned to keep timestamped history separate from current state so delayed data
+  can fill gaps without making the dashboard go backward.
+- We learned that including an independent source snapshot lets users compare assistant
+  answers with what each sensor actually reported.
+
+## 5. Challenges and resolutions
+
+- An API deployment failed when the stage referenced the assistant route before it
+  existed. We corrected the CloudFormation dependency and verified the stage before
+  deploying again.
+- A CloudShell deployment failed when it could not find the ZIP and ran from the wrong
+  directory. We documented how to extract the source and check the working directory
+  before generating and deploying a template.
+- A confirmed Cognito user could sign in but had no devices. We verified the registry
+  assignment and kept an unassigned account to test the ownership boundary.
+- Out-of-order telemetry could replace a newer state in an earlier design. We separated
+  history ingestion from latest state updates and added a timestamp condition to the latter.
+- Repeated dropped counts and partial scans were easy to misread in recovery logs.
+  We labeled the per-part accounting and distinguished it from proof of complete
+  recovery in DynamoDB.
+
+## 6. Team contributions
+
+Qusai Almustafa (ECE 513) led cloud/backend work, web integration, and testing and
+coordination. Jerald Matthew Ocaya (ECE 513) led hardware implementation and
+integration. Rocco A Pelano (ECE 413) contributed UI graphics, visual design and
+documentation. The rubric requires agreed percentages for all six components;
+fill in the table below with the team before submission. Each row must total 100%.
+
+| Component | Qusai | Jerald | Rocco |
+| --- | ---: | ---: | ---: |
+| Hardware | TBD | TBD | TBD |
+| Firmware | TBD | TBD | TBD |
+| Cloud backend | TBD | TBD | TBD |
+| Web application | TBD | TBD | TBD |
+| Documentation | TBD | TBD | TBD |
+| Demonstrations | TBD | TBD | TBD |
+
+See [team roles](TEAM.md) for confirmed responsibilities.
+
+## 7. References and AI tools
+
+- [Arduino Nano 33 BLE](https://docs.arduino.cc/hardware/nano-33-ble/),
+  [ArduinoBLE](https://github.com/arduino-libraries/ArduinoBLE),
+  [Adafruit DHT library](https://github.com/adafruit/DHT-sensor-library),
+  [Adafruit Unified Sensor](https://github.com/adafruit/Adafruit_Sensor),
+  [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino), and
+  [ArduinoJson](https://arduinojson.org/): hardware drivers, BLE and JSON.
+- [Bluetooth SIG GATT specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-60/out/en/host/generic-attribute-profile--gatt-.html)
+  and [Arduino Cryptography Library](https://github.com/rweather/arduinolibs):
+  BLE service conventions and the updated HMAC implementation.
+- [PlatformIO](https://docs.platformio.org/) and [ESP-MQTT](https://docs.espressif.com/projects/esp-idf/en/v4.4.5/esp32/api-reference/protocols/mqtt.html):
+  build configuration and gateway MQTT client.
+- [AWS IoT Core](https://docs.aws.amazon.com/iot/), [DynamoDB](https://docs.aws.amazon.com/dynamodb/),
+  [Lambda](https://docs.aws.amazon.com/lambda/), [API Gateway](https://docs.aws.amazon.com/apigateway/),
+  [Cognito](https://docs.aws.amazon.com/cognito/), [Amplify Hosting](https://docs.aws.amazon.com/amplify/),
+  and [CloudFormation](https://docs.aws.amazon.com/cloudformation/): cloud interfaces and deployment.
+- [Vite](https://vite.dev/), [Amplify JS](https://docs.amplify.aws/),
+  and [Playwright](https://playwright.dev/): web build, browser authentication, and tests.
+- [Amazon Nova Micro](https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html)
+  and [Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html):
+  the project's read-only question-and-answer feature.
+- ChatGPT/Codex supported development through coding assistance, troubleshooting,
+  and documentation organization.

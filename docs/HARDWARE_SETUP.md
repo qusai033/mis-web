@@ -1,5 +1,7 @@
 # Hardware handoff: DHT11 + two Nano 33 BLE nodes + ESP-WROOM-32
 
+For the authenticated BLE firmware, first read [BLE provisioning and coordinated flashing](BLE_SECURITY.md).
+
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
 The website is deployed from main. See [firmware baseline](FIRMWARE_BASELINE.md) for the current source and reconnect checks.

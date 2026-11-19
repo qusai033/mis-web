@@ -28,6 +28,7 @@ test-results/
 # Firmware builds and credentials
 .pio/
 **/secrets.h
+**/ble_secrets.h
 certs/
 *.pem
 *.key

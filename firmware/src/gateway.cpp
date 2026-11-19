@@ -8,7 +8,12 @@
 #include <time.h>
 #include <atomic>
 #include <esp_heap_caps.h>
-#include "protocol.h"
+#include "ble_crypto.h"
+#if __has_include("ble_secrets.h")
+#include "ble_secrets.h"
+#else
+#include "ble_secrets.example.h"
+#endif
 
 #if !defined(CONFIG_IDF_TARGET_ESP32)
 #error This gateway build targets the classic ESP32 / ESP-WROOM-32.
@@ -31,11 +36,16 @@ struct Record {
 };
 struct CloudCommand { char topic[128]; char json[1024]; };
 struct CommandMemo { uint32_t token = 0; char id[37] = {}; };
+namespace auth = mis::ble;
 struct Node {
   NimBLEClient* client = nullptr;
   NimBLERemoteCharacteristic* telemetry = nullptr;
   NimBLERemoteCharacteristic* command = nullptr;
-  uint16_t lastSeq = 0; bool seen = false;
+  NimBLERemoteCharacteristic* stamp = nullptr;
+  NimBLERemoteCharacteristic* commandTag = nullptr;
+  uint8_t key[auth::KEY], session[auth::KEY], address[6];
+  uint32_t lastSample = 0;
+  bool authenticated = false;
   CommandMemo memo[8]; uint8_t nextMemo = 0;
 };
 Node nodes[2];
@@ -127,7 +137,7 @@ void processCommand(const CloudCommand& message) {
   if (!*cmdId || strlen(cmdId) > 36) return;
   Node& node = nodes[idx];
   for (auto& memo : node.memo) if (!strcmp(memo.id, cmdId)) return; // QoS1 duplicate.
-  if (!node.client || !node.client->isConnected() || !node.command) { Serial.println("Target BLE node offline; command not applied"); return; }
+  if (!node.client || !node.client->isConnected() || !node.authenticated || !node.command || !node.commandTag) { Serial.println("Target BLE node offline; command not applied"); return; }
   uint8_t packet[12] = {mis::VERSION, uint8_t(idx + 1)};
   const char* action = doc["action"] | "";
   if (!strcmp(action, "set_mode")) {
@@ -145,9 +155,14 @@ void processCommand(const CloudCommand& message) {
     mis::put16(packet + 8, lroundf(doc["params"]["tempThresholdC"].as<float>() * 100));
     mis::put16(packet + 10, lroundf(doc["params"]["humidityThresholdPct"].as<float>() * 100));
   } else return;
-  if (++commandToken == 0) ++commandToken;
+  // Never wrap a command counter within a session.
+  if (commandToken == UINT32_MAX) return;
+  ++commandToken;
   mis::put32(packet + 4, commandToken);
-  if (node.command->writeValue(packet, sizeof(packet), true)) {
+  uint8_t tag[auth::TAG];
+  auth::tag(node.session, auth::COMMAND, uint8_t(idx + 1), commandToken, packet, sizeof(packet), tag);
+  if (node.command->writeValue(packet, sizeof(packet), true) &&
+      node.commandTag->writeValue(tag, sizeof(tag), true)) {
     auto& memo = node.memo[node.nextMemo++ % 8]; memo.token = commandToken;
     strlcpy(memo.id, cmdId, sizeof(memo.id));
     Serial.printf("Forwarded %s only to %s; waiting for reported token\n", cmdId, nodeId(idx));
@@ -156,12 +171,22 @@ void processCommand(const CloudCommand& message) {
 
 void readNode(int idx) {
   Node& node = nodes[idx];
-  if (!node.client || !node.client->isConnected() || !node.telemetry) return;
+  if (!node.client || !node.client->isConnected() || !node.telemetry || !node.stamp) return;
   std::string value = node.telemetry->readValue();
   mis::State state;
   if (!mis::decode(reinterpret_cast<const uint8_t*>(value.data()), value.size(), state) || state.node != idx + 1) return;
-  if (node.seen && state.seq == node.lastSeq) return;
-  node.seen = true; node.lastSeq = state.seq;
+  const std::string stamp = node.stamp->readValue();
+  if (stamp.size() != auth::STAMP) return;
+  const auto* bytes = reinterpret_cast<const uint8_t*>(stamp.data());
+  // A sample can change between the two reads. That mismatch is ignored;
+  // the next poll will try again without advancing the replay counter.
+  if (!auth::verifyNext(node.session, auth::SAMPLE, uint8_t(idx + 1), node.lastSample,
+                        mis::u32(bytes), reinterpret_cast<const uint8_t*>(value.data()), value.size(),
+                        bytes + 4)) return;
+  if (!node.authenticated) {
+    node.authenticated = true;
+    Serial.printf("BLE node authenticated: %s\n", nodeId(idx));
+  }
 
   /* Print that shows readings from node via BLE*/
   if (state.flags & mis::VALID) {
@@ -186,6 +211,49 @@ void readNode(int idx) {
     dropped++; Serial.println("Reading buffer full; newest sample dropped");
   }
 }
+bool connectNode(NimBLEAdvertisedDevice& device, int idx) {
+  Node& node = nodes[idx];
+  node.telemetry = node.command = node.stamp = node.commandTag = nullptr;
+  node.authenticated = false; node.lastSample = 0;
+  memset(node.session, 0, sizeof(node.session));
+  // Retain command memos across transport reconnects to suppress QoS 1 duplicates.
+  if (!node.client->connect(&device, true)) return false;
+  auto service = node.client->getService(mis::SERVICE);
+  if (!service) return false;
+  auto nonce = service->getCharacteristic(auth::NODE_NONCE);
+  auto hello = service->getCharacteristic(auth::GATEWAY_NONCE);
+  auto proof = service->getCharacteristic(auth::GATEWAY_PROOF);
+  node.telemetry = service->getCharacteristic(mis::TELEMETRY);
+  node.command = service->getCharacteristic(mis::COMMAND);
+  node.stamp = service->getCharacteristic(auth::SAMPLE_STAMP);
+  node.commandTag = service->getCharacteristic(auth::COMMAND_TAG);
+  if (!nonce || !nonce->canRead() || !hello || !hello->canWrite() || !proof || !proof->canWrite() ||
+      !node.telemetry || !node.telemetry->canRead() || !node.command || !node.command->canWrite() ||
+      !node.stamp || !node.stamp->canRead() || !node.commandTag || !node.commandTag->canWrite()) return false;
+  std::string challenge;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    challenge = nonce->readValue();
+    if (challenge.size() == auth::NONCE &&
+        auth::present(reinterpret_cast<const uint8_t*>(challenge.data()), auth::NONCE)) break;
+    challenge.clear();
+    vTaskDelay(pdMS_TO_TICKS(35));
+  }
+  if (challenge.empty()) return false;
+  // The initialized Bluetooth radio supplies ESP32 RNG entropy even while Wi-Fi is down.
+  uint8_t peerNonce[auth::NONCE], gatewayProof[auth::TAG];
+  esp_fill_random(peerNonce, sizeof(peerNonce));
+  if (!auth::present(peerNonce, sizeof(peerNonce))) return false;
+  auth::derive(node.key, uint8_t(idx + 1), reinterpret_cast<const uint8_t*>(challenge.data()),
+               peerNonce, node.session);
+  auth::tag(node.session, auth::GATEWAY, uint8_t(idx + 1), 0, nullptr, 0, gatewayProof);
+  if (!hello->writeValue(peerNonce, sizeof(peerNonce), true) ||
+      !proof->writeValue(gatewayProof, sizeof(gatewayProof), true)) return false;
+  for (int attempt = 0; attempt < 3 && !node.authenticated; ++attempt) {
+    readNode(idx);
+    if (!node.authenticated) vTaskDelay(pdMS_TO_TICKS(35));
+  }
+  return node.authenticated;
+}
 void discoverNodes() {
   auto scan = NimBLEDevice::getScan(); scan->setActiveScan(true);
   NimBLEScanResults results = scan->start(3, false);
@@ -202,15 +270,19 @@ void discoverNodes() {
 
     for (int idx = 0; idx < 2; ++idx) {
       Node& node = nodes[idx];
-      if ((node.client && node.client->isConnected()) || device.getName() != nodeId(idx) ||
+      if ((node.client && node.client->isConnected()) ||
+          !auth::addressMatches(device.getAddress().toString().c_str(), node.address) ||
           !device.isAdvertisingService(NimBLEUUID(mis::SERVICE))) continue;
-      if (!node.client) { node.client = NimBLEDevice::createClient(); node.client->setConnectTimeout(2); }
-      node.telemetry = nullptr; node.command = nullptr;
-      if (!node.client->connect(&device, true)) continue;
-      auto service = node.client->getService(mis::SERVICE);
-      if (service) { node.telemetry = service->getCharacteristic(mis::TELEMETRY); node.command = service->getCharacteristic(mis::COMMAND); }
-      if (!node.telemetry || !node.command || !node.telemetry->canRead() || !node.command->canWrite()) { node.client->disconnect(); continue; }
-      node.seen = false; Serial.printf("BLE connected: %s\n", nodeId(idx));
+      if (!node.client) {
+        node.client = NimBLEDevice::createClient();
+        if (!node.client) continue;
+        node.client->setConnectTimeout(2);
+      }
+      if (!connectNode(device, idx)) {
+        Serial.printf("BLE authentication failed: %s\n", nodeId(idx));
+        if (node.client->isConnected()) node.client->disconnect();
+        node.telemetry = node.command = node.stamp = node.commandTag = nullptr;
+      }
     }
   }
   scan->clearResults();
@@ -219,6 +291,21 @@ void bleTask(void*) {
   NimBLEDevice::init("mis-gateway");
   Serial.printf("BLE task running, heap=%u\n",
               ESP.getFreeHeap());
+  Serial.printf("Gateway BLE address: %s\n", NimBLEDevice::getAddress().toString().c_str());
+  uint8_t gatewayAddress[6];
+  if (!auth::decodeAddress(MIS_GATEWAY_BLE_ADDRESS, gatewayAddress) ||
+      !auth::addressMatches(NimBLEDevice::getAddress().toString().c_str(), gatewayAddress) ||
+      !auth::decodeAddress(MIS_NODE_01_BLE_ADDRESS, nodes[0].address) ||
+      !auth::decodeAddress(MIS_NODE_02_BLE_ADDRESS, nodes[1].address) ||
+      auth::equal(nodes[0].address, nodes[1].address, sizeof(nodes[0].address)) ||
+      !auth::decodeKey(MIS_NODE_01_BLE_KEY, nodes[0].key) ||
+      !auth::decodeKey(MIS_NODE_02_BLE_KEY, nodes[1].key) ||
+      auth::equal(nodes[0].key, nodes[1].key, auth::KEY)) {
+    Serial.println("BLE not provisioned for this gateway; refusing all BLE connections");
+    // Empty the cloud command queue without forwarding and never start discovery.
+    CloudCommand ignored;
+    while (true) xQueueReceive(incoming, &ignored, portMAX_DELAY);
+  }
   uint32_t scanAt = 0;
   while (true) {
     CloudCommand cmd;
@@ -279,7 +366,7 @@ void setup() {
   heap_caps_register_failed_alloc_callback(allocFailed);
   snprintf(bootId, sizeof(bootId), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
   commandToken = esp_random();
-  readings = xQueueCreate(128, sizeof(Record)); // >21 min at 2 readings / 5 sec, no PSRAM required.
+  readings = xQueueCreate(128, sizeof(Record)); // About 5 min 20 s at two readings per 5 s when initially empty.
   incoming = xQueueCreate(4, sizeof(CloudCommand)); acknowledgments = xQueueCreate(32, sizeof(int));
   if (!readings || !incoming || !acknowledgments) { Serial.println("Queue allocation failed"); while (true) delay(1000); }
   WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
