@@ -102,7 +102,7 @@ function renderHome() {
       </div>
     </div></section>
     <div class="container section-space" id="public-preview"></div>
-    <div class="project-strip"><div class="container strip-content"><span><b>02</b> sensor nodes</span><span><b>01</b> gateway</span><span><b>05 s</b> sensor sampling</span><span><b>100%</b> plain HTML, CSS & JS</span></div></div>
+    <div class="project-strip"><div class="container strip-content"><span><b>02</b> sensor nodes</span><span><b>01</b> gateway</span><span><b>05 s</b> sensor sampling</span></div></div>
     <section class="container section-space"><div class="section-header"><div><p class="eyebrow dark-eyebrow">FROM SIGNAL TO ACTION</p><h2>A little hardware.<br>A whole lot of connection.</h2></div><p>Follow a reading from the sensor to the screen. Each part has a purpose; every node stays individually addressable.</p></div>
       <div class="feature-grid">
         <article class="feature-card"><span class="feature-number">01 / SENSE</span><div class="feature-graphic sensor-graphic" aria-hidden="true">◉<span></span><span></span></div><h3>Know your environment.</h3><p>Two Nano 33 BLE nodes measure temperature and humidity, with independent output states.</p><a href="#/dashboard">Explore the readings <span aria-hidden="true">↗</span></a></article>
