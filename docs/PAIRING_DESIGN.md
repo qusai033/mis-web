@@ -1,6 +1,6 @@
 # First-time pairing and proposed ownership transfer (#24)
 
-First-time pairing uses a concealed per-device code. The operator provisions it once with the physical kit; the signed-in recipient enters it without an operator generating a code at registration time. Existing temporary codes remain supported. Recipient-bound invitations and history isolation are a separate transfer proposal. The Nano has no secure local pairing UI and BLE is unbonded; an advertised node ID or BLE presence does not prove ownership.
+First-time pairing uses a concealed per-device code. The operator provisions it once with the physical kit; the signed-in recipient enters it without an operator generating a code at registration time. Existing temporary codes remain supported. Recipient-bound invitations and history isolation are a separate transfer proposal. The Nano has no secure local pairing UI. The [BLE device authentication](BLE_SECURITY.md) update is independent of web account pairing; an advertised node ID or BLE presence still does not prove account ownership.
 
 | Risk | Proposed control |
 | --- | --- |

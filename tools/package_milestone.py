@@ -24,13 +24,14 @@ EXCLUDED_DIRS = {
     "build", "dist", "dist-ssr", "certs", "credentials", "test-accounts",
 }
 EXCLUDED_FILES = {
-    "secrets.h", "secrets.json", "credentials.json", "test-accounts.json",
+    "secrets.h", "ble_secrets.h", "secrets.json", "credentials.json", "test-accounts.json",
     "demo-accounts.json", "demo-account.json",
 }
 EXCLUDED_PREFIXES = ("aws-audit", "cloud-access-report-", "command-isolation-report-",
                      "test-account", "test_account", ".env")
 KEY_MATERIAL = re.compile(
     rb"-----BEGIN (?:[A-Z ]*PRIVATE KEY|CERTIFICATE)-----\s*[A-Za-z0-9+/]{32,}"
+    rb'|MIS_NODE_0[12]_BLE_KEY\s+"[0-9a-fA-F]{64}"'
     rb"|(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])"
 )
 REQUIRED = {
@@ -98,7 +99,8 @@ See the [project README](source/README.md) for the repository and live website.
   Use `nano02` for the second node.
 - Gateway: run `pio run -e gateway` from the same folder. Copy `include/secrets.example.h`
   to the ignored `include/secrets.h` and fill in private settings locally. Verify
-  the correct physical board and upload port before flashing.
+  the correct physical board and upload port before flashing. For authenticated BLE
+  builds, follow the [BLE provisioning guide](source/docs/BLE_SECURITY.md).
 - Read the [hardware setup](source/docs/HARDWARE_SETUP.md) and
   [firmware baseline](source/docs/FIRMWARE_BASELINE.md). The repository gateway
   target is ESP-WROOM-32. Confirm the ESP32-S3 requirement or approved substitution.

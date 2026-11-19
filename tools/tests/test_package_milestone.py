@@ -42,7 +42,7 @@ class MilestonePackage(unittest.TestCase):
 
     def test_reproducible_zip_uses_commit_and_excludes_sensitive_paths(self):
         self.write("firmware/include/secrets.example.h", "// example only\n")
-        for bad in ("firmware/include/secrets.h", "tools/test-accounts.json", "docs/.env",
+        for bad in ("firmware/include/secrets.h", "firmware/include/ble_secrets.h", "tools/test-accounts.json", "docs/.env",
                     "backend/.venv/example.py", "src/node_modules/build.js", "src/dist/build.js",
                     "aws/gateway.pem", "docs/cloud-access-report-local.json"):
             self.write(bad, "synthetic private fixture")
@@ -71,6 +71,11 @@ class MilestonePackage(unittest.TestCase):
         commit = self.commit()
         with self.assertRaisesRegex(ValueError, "Possible credential or certificate"):
             package.archive(self.repo, commit)
+
+    def test_ble_key_in_an_included_file_fails_closed(self):
+        self.write("src/other.js", '#define MIS_NODE_01_BLE_KEY "' + 'a' * 64 + '"')
+        with self.assertRaisesRegex(ValueError, "Possible credential or certificate"):
+            package.archive(self.repo, self.commit())
 
     def test_missing_required_source_is_reported(self):
         (self.repo / "firmware/src/nano.cpp").unlink()

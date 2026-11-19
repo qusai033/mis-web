@@ -1,5 +1,7 @@
 # Hardware handoff: DHT11 + two Nano 33 BLE nodes + ESP-WROOM-32
 
+For the authenticated BLE firmware, first read [BLE provisioning and coordinated flashing](BLE_SECURITY.md).
+
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
 The website is deployed from main. See [firmware baseline](FIRMWARE_BASELINE.md) for the current source and reconnect checks.
@@ -95,7 +97,7 @@ Use a USB data cable and select the board's COM/serial port. Upload speed is set
 - The gateway keeps an upload until QoS 1 PUBACK. That proves broker receipt only; verify DynamoDB and Lambda separately.
 - Buffering survives network outages, **not power loss or reset**. This meets the brief's powered-gateway outage scope; do not reset/power off the gateway during the demo.
 - Gateway checks topic/device identity and command expiry before writing to one BLE node. Node reports the command result in telemetry; a successful publish is not proof of execution.
-- This is an unbonded BLE classroom prototype. Physical proximity is not a strong authorization boundary. Production hardware would need BLE pairing/provisioning and secure key storage.
+- This BLE link is unbonded. The updated firmware authenticates the peers and messages at the application layer. See [BLE Security](BLE_SECURITY.md) for what it protects and the physical tests needed before rollout.
 
 ## Validation status
 

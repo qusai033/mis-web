@@ -2,11 +2,11 @@
 
 > Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
 
-Install the Nano and gateway firmware together. BLE uses binary version 2; MQTT uses JSON version 1. Multibyte BLE integers are little-endian, independent of C++ structure layout.
+Install the Nano and gateway firmware together. The inner BLE frames use binary version 2; MQTT uses JSON version 1. The updated BLE firmware requires the additional [authentication exchange](BLE_SECURITY.md) before it uses these frames. Multibyte BLE integers are little-endian, independent of C++ structure layout.
 
 ## BLE
 
-Service: `7e400001-b5a3-f393-e0a9-e50e24dcca9e`. Telemetry characteristic replaces `0001` with `0002` (read/notify); command characteristic uses `0003` (write with response). Advertised names are `node-01` and `node-02`.
+Service: `7e400001-b5a3-f393-e0a9-e50e24dcca9e`. Telemetry characteristic replaces `0001` with `0002` (read); command characteristic uses `0003` (write with response). Advertised names are `node-01` and `node-02`.
 
 Telemetry is exactly 20 bytes:
 

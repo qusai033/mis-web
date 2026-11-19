@@ -52,6 +52,9 @@ Run `npm run dev` for local frontend development. Build output is `dist/`. Board
 
 ## Setup and submission
 
+- [Project report and user manual](docs/SUBMISSION_REPORT.md)
+- [Source file guide](docs/FILE_GUIDE.md) and [BLE security and provisioning](docs/BLE_SECURITY.md)
+
 - [Public readings and access rollout](docs/PUBLIC_ACCESS.md)
 - [Captured recovery-ingest Lambda and recorded AWS settings](backend/recovery_ingest/README.md)
 - [Current status and branch consolidation](docs/CONSOLIDATION.md)
