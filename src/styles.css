@@ -606,7 +606,7 @@ main:focus {
 }
 .strip-content {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding-block: 29px;
 }
 .strip-content > span {
@@ -1856,16 +1856,7 @@ dialog footer {
     font-size: 12px;
   }
   .strip-content {
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
     padding-block: 24px;
-  }
-  .strip-content > span:nth-child(2) {
-    border: 0;
-  }
-  .strip-content > span {
-    justify-content: start;
-    padding-left: 25px;
   }
   .section-header {
     flex-direction: column;
@@ -2058,9 +2049,10 @@ dialog footer {
     font-size: 7px;
   }
   .strip-content > span {
-    padding-left: 8px;
-    font-size: 9px;
-    gap: 10px;
+    flex-direction: column;
+    padding-inline: 4px;
+    text-align: center;
+    gap: 4px;
   }
   .strip-content b {
     font-size: 21px;
