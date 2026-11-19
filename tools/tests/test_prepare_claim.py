@@ -35,4 +35,22 @@ class PrepareClaimTests(unittest.TestCase):
         prepare(table, 'node-01')
         update = table.update_item.call_args.kwargs
         self.assertNotIn('claimOwnerSub', update['UpdateExpression'])
+        self.assertIn('claimOwnerSub = :bound', update['ConditionExpression'])
+        self.assertEqual(update['ExpressionAttributeValues'][':bound'], 'original')
         self.assertIn('attribute_not_exists(pairingCodeHash)', update['ConditionExpression'])
+
+    def test_unbound_prior_owner_is_not_eligible_for_temporary_code(self):
+        table = Mock()
+        for entry in ({'everClaimed': True}, {'everClaimed': True, 'claimOwnerSub': None}):
+            table.get_item.return_value = {'Item': {'gatewayId': 'gw-01', **entry}}
+            with self.assertRaisesRegex(ValueError, 'binding'):
+                prepare(table, 'node-01')
+        table.update_item.assert_not_called()
+
+    def test_unbound_initial_code_fences_reassignment_race(self):
+        table = Mock()
+        table.get_item.return_value = {'Item': {'gatewayId': 'gw-01', 'status': 'available'}}
+        prepare(table, 'node-01')
+        guard = table.update_item.call_args.kwargs['ConditionExpression']
+        for field in ('ownerSub', 'everClaimed', 'claimOwnerSub'):
+            self.assertIn(f'attribute_not_exists({field})', guard)

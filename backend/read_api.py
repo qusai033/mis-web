@@ -403,7 +403,8 @@ def handler(event, context):
             guard+=' AND pairingCodeHash = :hash AND gatewayId = :physical AND attribute_not_exists(everClaimed) AND #status = :available AND attribute_not_exists(claimCodeHash) AND attribute_not_exists(claimOwnerSub)'
             values.update({':available':'available',':physical':'gw-01'})
         else:
-            guard+=' AND claimCodeHash = :hash AND claimExpiresAt > :now AND gatewayId IN (:mock, :physical) AND (attribute_not_exists(claimOwnerSub) OR claimOwnerSub = :owner)'
+            guard+=(' AND claimCodeHash = :hash AND claimExpiresAt > :now AND gatewayId IN (:mock, :physical)'
+                    ' AND (claimOwnerSub = :owner OR (attribute_not_exists(claimOwnerSub) AND attribute_not_exists(everClaimed)))')
             values.update({':now':int(time.time()),':mock':'gw-mock',':physical':'gw-01'})
         try:
             result=devices.update_item(Key={'deviceId':device},

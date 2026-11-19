@@ -60,4 +60,11 @@ class RegistrationTests(unittest.TestCase):
 
  def test_legacy_reclaim_requires_original_owner_when_bound(self):
   self.assertEqual(self.call()[0],201)
-  self.assertIn('(attribute_not_exists(claimOwnerSub) OR claimOwnerSub = :owner)',self.table.update_item.call_args.kwargs['ConditionExpression'])
+  self.assertIn('(claimOwnerSub = :owner OR (attribute_not_exists(claimOwnerSub) AND attribute_not_exists(everClaimed)))',
+                self.table.update_item.call_args.kwargs['ConditionExpression'])
+
+ def test_transfer_not_exposed(self):
+  for route in ('POST /devices/{deviceId}/transfer', 'POST /devices/{deviceId}/transfer/accept'):
+   self.event['routeKey']=route
+   self.assertEqual(self.call()[0],404)
+  self.table.update_item.assert_not_called()
