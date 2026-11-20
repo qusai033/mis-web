@@ -1,10 +1,20 @@
 # Hardware source and reconnect verification
 
-The team identified `hardware-aws` as its firmware reference. The gateway source matches milestone commit `2755c69cbc5baa75814f24dd152d41d0b8968f98`. That revision logs each new BLE reading with its node ID, sequence, sensor validity, mode and output; it suppresses individual scan names and extra JSON diagnostics. The Nano sources and dependency pins are unchanged. Laptop-specific COM ports are intentionally omitted; select the connected port in PlatformIO or pass `--upload-port`. This identifies source provenance; a binary hash or fresh physical test is still needed to independently verify what is flashed.
+The original milestone firmware from `hardware-aws` is preserved at
+`2755c69cbc5baa75814f24dd152d41d0b8968f98`. The team reported physical
+integration on that generation of the code; the exact flashed binary was not
+independently verified.
+
+Pull request [#50](https://github.com/qusai033/mis-web/pull/50) added BLE address
+checks and per-node authentication to `main`. GitHub compiled all three targets
+and passed the host tests. Build success does not establish that the three boards
+have been flashed together or that hardware recovery passed on this version. Use
+[BLE setup and bench verification](BLE_SECURITY.md) before recording the final
+demonstration. Record the exact source revision and actual board used.
 
 - Gateway: ESP-WROOM-32, classic ESP32, PlatformIO `gateway` / `esp32dev`. The course specifies ESP32-S3; approval for substitution is not recorded.
 - Nodes: Nano 33 BLE (nRF52840), PlatformIO `nano01` and `nano02`, DHT11 data at D2 and built-in LED. Use the wiring/voltage guidance in [hardware setup](HARDWARE_SETUP.md).
-- Build from `firmware/` with `pio run -e gateway -e nano01 -e nano02`. Upload only the intended target and board, using an ignored `secrets.h` for gateway configuration.
+- Build from `firmware/` with `pio run -e gateway -e nano01 -e nano02`. Verify each target and USB port before uploading. Keep AWS settings in the ignored `secrets.h` and peer addresses and keys in the ignored `ble_secrets.h`. Update the gateway and both nodes together when switching BLE protocols.
 - The [Firmware build workflow](../.github/workflows/firmware.yml) compiles all three targets with placeholder configuration on firmware pull requests. A successful run establishes compilation only. Record the actual flashed revision, board and serial output separately.
 - Physical gateway `gw-01` uses AWS IoT Core in us-east-2 at `a2ds20sjbhaenl-ats.iot.us-east-2.amazonaws.com`. Production dashboard: https://main.dc7evz86u1m4w.amplifyapp.com.
 - Gateway starts BLE after first MQTT connection. A cold boot without networking does not collect readings. Once running, RAM holds 128 queued readings (about 320 seconds at two samples each five seconds before extra samples); backlog uses groups of up to five. Loss of power discards the queue. Log drops rather than assuming losslessness.
@@ -24,7 +34,7 @@ Normal physical operation was team-reported. No new flash, two-cycle pass, or TL
 | Item | Current record | Follow-up evidence |
 | --- | --- | --- |
 | Gateway and nodes | Reported ESP-WROOM-32, two Nano 33 BLE nodes, DHT11 and built-in LED | Board label and wired-node photograph |
-| Source | Gateway matches hardware-aws; pin versions in main | PlatformIO build/upload logs with exact Git revision and selected environment |
+| Source | Historical milestone revision and current authenticated firmware are recorded above | PlatformIO build/upload logs with exact Git revision and selected environment |
 | Physical pipeline | Team reported live physical readings and cloud/dashboard integration | Serial BLE/MQTT markers, matching DynamoDB and dashboard sample |
 | Repeated recovery | Test procedure above; earlier reports do not independently establish repeated stability | If available, preserve two successive cycles with queue and drop counts |
 | ESP32-S3 requirement | Actual classic ESP32 configuration differs; no approval on record | Instructor's substitution decision or a validated ESP32-S3 build |

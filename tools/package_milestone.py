@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = "Make-It-Smart-Milestone"
+FINAL_ROOT = "Make-It-Smart-Final"
+FINAL_REQUIRED = {"docs/SUBMISSION_REPORT.md", "docs/FILE_GUIDE.md", "docs/SUBMISSION_CHECKLIST.md"}
 ROOT_FILES = {
     ".gitignore", ".oxlintrc.json", ".github/workflows/checks.yml", ".github/workflows/firmware.yml",
     "README.md", "index.html", "package.json", "package-lock.json", "vite.config.js",
@@ -126,28 +128,72 @@ This archive does not establish that the physical demo passed or that D2L receiv
 """
 
 
-def archive(repo, ref):
+def final_readme(commit):
+    return f"""# Make It Smart — Final submission review copy
+
+University of Arizona · ECE 413/513 · Fall 2026
+
+- **Website:** https://main.dc7evz86u1m4w.amplifyapp.com/
+- **Repository:** https://github.com/qusai033/mis-web
+- **Source in this ZIP:** `{commit}` under [source/](source/)
+- **Project report and user manual:** [SUBMISSION_REPORT.md](source/docs/SUBMISSION_REPORT.md)
+- **Significant files:** [FILE_GUIDE.md](source/docs/FILE_GUIDE.md)
+- **Build and setup:** [project README](source/README.md)
+- **Final upload checklist:** [SUBMISSION_CHECKLIST.md](source/docs/SUBMISSION_CHECKLIST.md)
+
+## Complete this page for the private D2L copy
+
+| Item | Final detail |
+| --- | --- |
+| Pitch (5 minutes maximum) | Add the accessible video link. |
+| Implementation demo (15–20 minutes) | Add the accessible video link. |
+| Evaluator login | Add the course-only evaluator username and password, or identify the course-approved private delivery channel. Verify recent data and an assigned node. |
+| Physical setup | Identify the actual gateway board and flashed firmware revision, and document course approval if using an ESP-WROOM-32 instead of the specified ESP32-S3. |
+| Evidence | Link the reviewed wiring photo, two-node readings, targeted control and both nodes' five-minute outage recovery with original timestamps. Include the assistant examples if claiming extra credit. |
+
+Before delivery, make sure the code in the ZIP matches the physical demo and fill
+the team's agreed percentages in the report. The BLE update compiles, but its
+physical acceptance is separate. Use the [BLE checklist](source/docs/BLE_SECURITY.md)
+when showing the authenticated firmware.
+
+`SOURCE_MANIFEST.json` records the immutable Git source and file hashes. Edit this
+outer README and attach approved evidence only in the private D2L copy. Keep the
+credentials, certificates and BLE/Wi-Fi secrets out of the Git repository. Re-zip
+the completed folder and verify the finished archive and both video links.
+"""
+
+
+def archive(repo, ref, *, final_review=False):
     commit = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
     tree = git(repo, "rev-parse", commit + "^{tree}").decode().strip()
-    entries = {f"source/{path}": entry for path, entry in read_sources(repo, commit).items()}
-    entries["README.md"] = (submission_readme(commit).encode("utf-8"), 0o644)
+    sources = read_sources(repo, commit)
+    if final_review and (missing := FINAL_REQUIRED - sources.keys()):
+        raise ValueError("Missing final documentation: " + ", ".join(sorted(missing)))
+    root = FINAL_ROOT if final_review else ROOT
+    entries = {f"source/{path}": entry for path, entry in sources.items()}
+    if not final_review:
+        entries["README.md"] = (submission_readme(commit).encode("utf-8"), 0o644)
     manifest = {
         "commit": commit,
         "tree": tree,
         "files": {p: hashlib.sha256(data).hexdigest() for p, (data, _) in sorted(entries.items())},
     }
+    if final_review:
+        # The private grading handoff is intentionally editable; the manifest covers Git source only.
+        entries["README.md"] = (final_readme(commit).encode("utf-8"), 0o644)
+        manifest["scope"] = "tracked source under source/"
     entries["SOURCE_MANIFEST.json"] = ((json.dumps(manifest, indent=2) + "\n").encode(), 0o644)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
         for path, (payload, mode) in sorted(entries.items()):
-            info = zipfile.ZipInfo(f"{ROOT}/{path}")
+            info = zipfile.ZipInfo(f"{root}/{path}")
             info.create_system = 3
             info.external_attr = (0o100000 | mode) << 16
             # Fixed ZIP metadata and no compressor variance make the bytes repeatable.
             z.writestr(info, payload)
     with zipfile.ZipFile(out, "r") as z:
         if z.testzip() is not None or any(
-            hashlib.sha256(z.read(f"{ROOT}/{path}")).hexdigest() != digest
+            hashlib.sha256(z.read(f"{root}/{path}")).hexdigest() != digest
             for path, digest in manifest["files"].items()
         ):
             raise ValueError("ZIP verification failed.")
@@ -158,16 +204,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commit", help="reviewed Git commit SHA or local ref (for example, origin/main)")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="Git checkout (default: current directory)")
-    parser.add_argument("--output", type=Path, default=Path(f"{ROOT}.zip"), help="new ZIP path")
+    parser.add_argument("--output", type=Path, help="new ZIP path")
+    parser.add_argument("--final-review", action="store_true", help="package the final handoff instead of the milestone")
     args = parser.parse_args()
+    output = args.output or Path(f"{FINAL_ROOT}-Review.zip" if args.final_review else f"{ROOT}.zip")
     try:
-        data, manifest = archive(args.repo, args.commit)
-        with args.output.open("xb") as target:
+        data, manifest = archive(args.repo, args.commit, final_review=args.final_review)
+        with output.open("xb") as target:
             target.write(data)
     except (OSError, ValueError) as error:
-        print(f"Could not package milestone: {error}", file=sys.stderr)
+        print(f"Could not package submission: {error}", file=sys.stderr)
         return 1
-    print(f"{args.output}: {len(manifest['files']) - 1} source files from {manifest['commit']}")
+    source_count = sum(p.startswith("source/") for p in manifest["files"])
+    print(f"{output}: {source_count} source files from {manifest['commit']}")
     print("SHA-256:", hashlib.sha256(data).hexdigest())
     return 0
 
