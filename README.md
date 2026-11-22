@@ -65,7 +65,7 @@ Create a source archive from the reviewed Git revision:
 python3 tools/package_milestone.py --final-review <reviewed-commit> --output Make-It-Smart-Final-Review.zip
 ```
 
-The ZIP starts with a README for D2L. Fill in the pitch/demo links and course-private evaluator access in the submission copy. Attach the physical evidence and fill in the agreed contribution percentages before the final build. Keep grader credentials out of GitHub; the historical milestone ZIP and its video are separate.
+The ZIP starts with a README for D2L. Fill in the pitch/demo links and course-private evaluator access in the submission copy. Attach the physical evidence before the final build. The report includes the team contribution percentages. Keep grader credentials out of GitHub; the historical milestone ZIP and its video are separate.
 
 ## Deployment and credentials
 
