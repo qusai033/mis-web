@@ -189,17 +189,19 @@ attach the following evidence from the demonstrated firmware revision:
 Qusai Almustafa (ECE 513) led cloud/backend work, web integration, and testing and
 coordination. Jerald Matthew Ocaya (ECE 513) led hardware implementation and
 integration. Rocco A Pelano (ECE 413) contributed UI graphics, visual design and
-documentation. The rubric requires agreed percentages for all six components;
-fill in the table below with the team before submission. Each row must total 100%.
+documentation. The team supplied the following contribution breakdown.
 
 | Component | Qusai | Jerald | Rocco |
 | --- | ---: | ---: | ---: |
-| Hardware | TBD | TBD | TBD |
-| Firmware | TBD | TBD | TBD |
-| Cloud backend | TBD | TBD | TBD |
-| Web application | TBD | TBD | TBD |
-| Documentation | TBD | TBD | TBD |
-| Demonstrations | TBD | TBD | TBD |
+| Hardware | 20% | 70% | 10% |
+| Firmware | 10% | 80% | 10% |
+| Cloud backend | 90% | 5% | 5% |
+| Web application | 15% | 5% | 80% |
+| Documentation | 33⅓% | 33⅓% | 33⅓% |
+| Demonstrations | 33⅓% | 33⅓% | 33⅓% |
+
+Documentation and demonstrations were split equally. Exact thirds are shown
+so each row totals 100%.
 
 See [team roles](TEAM.md) for confirmed responsibilities.
 

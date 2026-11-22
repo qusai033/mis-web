@@ -14,4 +14,4 @@ Names and course levels supplied by the team on October 28, 2026.
 - **Jerald Matthew Ocaya (ECE 513):** Hardware implementation and integration, including sensor nodes and the ESP32 gateway.
 - **Rocco A Pelano (ECE 413):** UI graphics/visual design and project documentation.
 
-Complete the [six-component contribution table in the report](SUBMISSION_REPORT.md#6-team-contributions) with team-approved percentages. Each row must total 100%.
+The [six-component contribution table in the report](SUBMISSION_REPORT.md#6-team-contributions) records the team-supplied percentages.

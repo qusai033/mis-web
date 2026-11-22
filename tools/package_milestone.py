@@ -151,8 +151,8 @@ University of Arizona · ECE 413/513 · Fall 2026
 | Physical setup | Identify the actual gateway board and flashed firmware revision, and document course approval if using an ESP-WROOM-32 instead of the specified ESP32-S3. |
 | Evidence | Link the reviewed wiring photo, two-node readings, targeted control and both nodes' five-minute outage recovery with original timestamps. Include the assistant examples if claiming extra credit. |
 
-Before delivery, make sure the code in the ZIP matches the physical demo and fill
-the team's agreed percentages in the report. The BLE update compiles, but its
+Before delivery, make sure the code in the ZIP matches the physical demo. The
+report includes the contribution percentages. The BLE update compiles, but its
 physical acceptance is separate. Use the [BLE checklist](source/docs/BLE_SECURITY.md)
 when showing the authenticated firmware.
 
