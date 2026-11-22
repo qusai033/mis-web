@@ -66,6 +66,27 @@ class MilestonePackage(unittest.TestCase):
             self.assertEqual(set(manifest["files"]), {"README.md", "source/firmware/include/secrets.example.h"} |
                              {"source/" + path for path in package.REQUIRED})
 
+    def test_final_review_covers_source_and_leaves_private_readme_editable(self):
+        for path in package.FINAL_REQUIRED:
+            self.write(path, "Reviewed documentation fixture")
+        commit = self.commit()
+        payload, manifest = package.archive(self.repo, commit, final_review=True)
+        self.assertEqual(payload, package.archive(self.repo, commit, final_review=True)[0])
+        prefix = package.FINAL_ROOT + "/"
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertIn(b"Implementation demo (15", z.read(prefix + "README.md"))
+            self.assertNotIn("README.md", manifest["files"])
+            self.assertIn("source/README.md", manifest["files"])
+            for path, digest in manifest["files"].items():
+                self.assertEqual(hashlib.sha256(z.read(prefix + path)).hexdigest(), digest)
+            self.assertEqual(set(z.namelist()), {prefix + p for p in manifest["files"]} |
+                             {prefix + "SOURCE_MANIFEST.json", prefix + "README.md"})
+
+    def test_final_review_fails_when_report_is_missing(self):
+        with self.assertRaisesRegex(ValueError, "Missing final documentation"):
+            package.archive(self.repo, self.commit(), final_review=True)
+
     def test_disguised_certificate_fails_closed(self):
         self.write("src/other.js", "-----BEGIN CERTIFICATE-----\n" + "a" * 64)
         commit = self.commit()

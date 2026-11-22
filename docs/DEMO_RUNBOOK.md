@@ -1,13 +1,13 @@
 # Demonstration and final release runbook
 
-> Historical handoff/evidence snapshot. For current deployment, source locations and November 13 user-reported acceptance, read [CONSOLIDATION.md](CONSOLIDATION.md). Earlier pending/mock-only descriptions below are not the current project status. Review before following deployment or board-selection instructions.
-
-This is a script/checklist for the team to execute, not a record that the physical tests passed. Durations and deadlines below are carried forward from the supplied assignment notes; verify the official brief and timezone before scheduling submission.
+Use this runbook to record the **final** pitch and demonstration. The
+[submission checklist](SUBMISSION_CHECKLIST.md) tracks the files and approvals
+needed to submit.
 
 ## Before recording
 
 - Confirm the required gateway board or documented substitution, both physical node identities and the reviewed firmware/cloud commits.
-- Complete the hardware handoff acceptance tests. Switch the mock off and preserve the actual registry mapping and gw-01 provenance.
+- Complete the [hardware acceptance tests](HARDWARE_HANDOFF.md) and [BLE bench checks](BLE_SECURITY.md) on the exact version you will show. Switch the mock off and preserve the actual registry mapping and gw-01 provenance.
 - Prepare a primary owner account and ordinary second account; keep passwords and browser tokens offscreen.
 - Confirm current node values, command acknowledgments, history, recovery log, assistant and alarm email paths.
 - Confirm all three contributors' descriptions and percentages; each person must explain the code they present.
@@ -62,7 +62,7 @@ Use main for the source archive and the Amplify production origin. Keep historic
 
 ## Assignment dates carried forward from the supplied brief
 
-- November 20, 2026, 11:59 PM: physical one-node BLE/cloud/web milestone with source and a pitch/demo of at most five minutes; listed +3 extra credit.
+- November 20, 2026, 11:59 PM: physical one-node BLE/cloud/web milestone with source and a demo of at most five minutes; listed +3 extra credit.
 - December 14, 2026, 11:59 PM: final submission.
 - December 16, 2026, 11:59 PM: late cutoff with the stated 10-point deduction.
 - Keep the submitted server accessible through December 18, 2026.

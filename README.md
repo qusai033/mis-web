@@ -3,13 +3,15 @@
 University of Arizona ECE 413/513 project: two nRF52840 sensor nodes, an ESP-WROOM-32 gateway, and an authenticated AWS dashboard.
 
 **Website:** https://main.dc7evz86u1m4w.amplifyapp.com  
-**Canonical source branch:** `main`
+**Repository:** [qusai033/mis-web](https://github.com/qusai033/mis-web) · default branch `main`
 
 ## Current system
 
 Latest physical-node temperature and humidity are public. Sign in to use the read-only Amazon Nova Micro assistant or claim an eligible node. Owners can see history, change settings, send commands, and remove their own nodes from their account. Recovery uploads preserve original measurement times; conditional live-state updates protect the latest state.
 
-Qusai reports the redesigned dashboard, physical controls, repeated reconnect checks, five-minute outage/recovery test, and notification checks completed on November 13, 2026. These are user-reported acceptance results, not hardware tests rerun during repository consolidation. See [current status and consolidation](docs/CONSOLIDATION.md).
+Start with the [project report and user manual](docs/SUBMISSION_REPORT.md) for the dashboard, system design, results and contributions. The [source file guide](docs/FILE_GUIDE.md) maps the firmware, cloud handlers and web app.
+
+The gateway profile targets a classic ESP-WROOM-32. The assignment specifies ESP32-S3; document the course staff's approval for a substitution or verify the required board before submission. The current source includes BLE peer authentication. The earlier physical demonstrations used the pre-authentication firmware; see the [firmware baseline](docs/FIRMWARE_BASELINE.md) for the record and the [BLE guide](docs/BLE_SECURITY.md) for the coordinated flash and physical checks.
 
 ## Source map
 
@@ -20,7 +22,7 @@ Qusai reports the redesigned dashboard, physical controls, repeated reconnect ch
 | `firmware/` | Nano node and classic ESP32 gateway firmware, including Jerald's committed MQTT diagnostics |
 | `aws/` | Audit, provisioning, gateway cutover and verification tools |
 | `tools/` | Claim-code preparation and cloud access/command-isolation checks |
-| `docs/` | Setup guides, architecture, submission draft and evidence |
+| `docs/` | Project report, setup guides, architecture and validation record |
 
 The local simulation modules remain developer test fixtures; the production app does not import them or offer a simulator route.
 
@@ -52,21 +54,18 @@ Run `npm run dev` for local frontend development. Build output is `dist/`. Board
 
 ## Setup and submission
 
-- [Project report and user manual](docs/SUBMISSION_REPORT.md)
-- [Source file guide](docs/FILE_GUIDE.md) and [BLE security and provisioning](docs/BLE_SECURITY.md)
+- [Final submission checklist](docs/SUBMISSION_CHECKLIST.md) and [pitch and demo runbook](docs/DEMO_RUNBOOK.md)
+- [Hardware setup](docs/HARDWARE_SETUP.md), [BLE provisioning](docs/BLE_SECURITY.md), and [device protocol](docs/DEVICE_PROTOCOL.md)
+- [Cloud deployment](docs/DEPLOYMENT_HANDOFF.md), [API contract](docs/API.md), [account setup](docs/AUTH_SETUP.md), and [node registration](docs/REGISTRATION_SETUP.md)
+- [System architecture](docs/ARCHITECTURE.md), [validation record](docs/VALIDATION_RECORD.md), and [team roles](docs/TEAM.md)
 
-- [Public readings and access rollout](docs/PUBLIC_ACCESS.md)
-- [Captured recovery-ingest Lambda and recorded AWS settings](backend/recovery_ingest/README.md)
-- [Current status and branch consolidation](docs/CONSOLIDATION.md)
-- [Cloud deployment handoff](docs/DEPLOYMENT_HANDOFF.md)
-- [API contract](docs/API.md), [account setup](docs/AUTH_SETUP.md), [node registration](docs/REGISTRATION_SETUP.md)
-- [Hardware protocol](docs/DEVICE_PROTOCOL.md), [hardware setup](docs/HARDWARE_SETUP.md)
-- [Architecture](docs/ARCHITECTURE.md), [submission draft](docs/SUBMISSION_REPORT.md), [submission checklist](docs/SUBMISSION_CHECKLIST.md)
-- [Team contribution worksheet](docs/TEAM.md)
-- [Cloud access checks](docs/CLOUD_ACCESS_CHECK.md)
-- [Build the D2L milestone ZIP](docs/SUBMISSION_CHECKLIST.md#build-the-milestone-zip)
+Create a source archive from the reviewed Git revision:
 
-Older handoff documents retain dated evidence and pending items; the November 13 status in CONSOLIDATION.md supersedes their progress descriptions. Course requirements and team contributions still require team confirmation. The available hardware is ESP-WROOM-32; this repository does not establish instructor approval for any difference from the assignment's ESP32-S3 requirement.
+```bash
+python3 tools/package_milestone.py --final-review <reviewed-commit> --output Make-It-Smart-Final-Review.zip
+```
+
+The ZIP starts with a README for D2L. Fill in the pitch/demo links and course-private evaluator access in the submission copy. Attach the physical evidence and fill in the agreed contribution percentages before the final build. Keep grader credentials out of GitHub; the historical milestone ZIP and its video are separate.
 
 ## Deployment and credentials
 
@@ -74,6 +73,5 @@ Amplify serves `main`. The API CloudFormation stack `mis-read-api` uses WebsiteO
 
 Never commit private keys, certificates, passwords, tokens or claim codes. Frontend VITE_* values are public build inputs.
 
-AI tools supported development through coding assistance, troubleshooting, and documentation organization. Preserve the website Resources disclosure and confirm actual contribution percentages before submission.
+AI tools supported development through coding assistance, troubleshooting, and documentation organization. See the website’s Resources page and the [report references](docs/SUBMISSION_REPORT.md#7-references-and-ai-tools).
 
-See the [firmware baseline and reconnect test](docs/FIRMWARE_BASELINE.md) for the hardware-aws source revision, build commands and evidence still needed.
