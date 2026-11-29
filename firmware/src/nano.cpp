@@ -1,3 +1,18 @@
+// =============================================================================
+// nano.cpp — nRF52840 (Arduino Nano 33 BLE Sense) sensor node firmware
+//
+// Reads DHT11 temperature/humidity every 5 seconds, runs automatic output
+// control, and publishes signed telemetry over BLE to the gateway. The LED
+// on LED_BUILTIN mirrors the output state at all times. Commands from the
+// gateway (SET_MODE, SET_OUTPUT, SET_SETTINGS) are accepted only after the
+// mutual-authentication handshake defined in ble_auth.h completes. Sampling
+// and automatic control keep running even with no BLE connection so the LED
+// always reflects the physical environment.
+//
+// Build config: NODE_NUMBER must be defined (1 or 2) in platformio.ini.
+//   Build environment nano01 → NODE_NUMBER=1, nano02 → NODE_NUMBER=2.
+// =============================================================================
+
 #include <Arduino.h>
 #include <ArduinoBLE.h>
 #include <DHT.h>
@@ -33,6 +48,10 @@ bool linkOpen = false, startHandshake = false, challengeReady = false;
 bool sessionReady = false, authenticated = false, staged = false, kick = false;
 uint32_t connectedAt = 0, sampleCounter = 0, lastCommand = 0;
 
+// admitted — Guard that short-circuits all BLE characteristic handlers.
+// Returns true only when: a link is open, no kick is pending, and the
+// connected central's MAC address matches the provisioned gateway address.
+// This ensures an unauthorized central cannot trigger any state changes.
 bool admitted(BLEDevice& central) {
   return linkOpen && !kick && auth::addressMatches(central.address().c_str(), expectedGateway);
 }
@@ -55,6 +74,12 @@ void onDisconnect(BLEDevice) {
   stamp.writeValue(empty, auth::STAMP);
 }
 
+// publishSample — Sign and publish the current 20-byte telemetry packet.
+// Increments sampleCounter (monotonic replay guard) and writes both the
+// packet (TELEMETRY) and its HMAC stamp (SAMPLE_STAMP) so the gateway can
+// verify authenticity via verifyNext() before accepting the reading.
+// The node number and sequence counter embedded in every packet let the
+// gateway attribute each sample to the correct device without ambiguity.
 void publishSample(const uint8_t packet[20]) {
   if (!authenticated || kick) return;
   if (++sampleCounter == 0) { kick = true; return; }
@@ -106,6 +131,10 @@ void receiveCommandTag(BLEDevice central, BLECharacteristic value) {
 }
 uint32_t sampledAt = 0;
 
+// report — Encode the current state, publish a signed sample, and update the LED.
+// The LED on LED_BUILTIN mirrors the ON flag (HIGH = active, LOW = off).
+// Called after every sensor read, after every accepted command, and once at
+// startup so the LED always matches the node's actual output state.
 void report() {
   uint8_t packet[20]; state.seq++; mis::encode(state, packet);
   publishSample(packet);
@@ -144,6 +173,15 @@ void setup() {
   }
   report();
 }
+// loop — Arduino main loop: drives BLE polling, handshake, kick enforcement,
+//   and the 5-second sensor + automatic-control cycle.
+//
+// BLE.poll() processes connection and characteristic-write events. The nonce
+// generation (leRand) runs once per connection outside any HCI callback so
+// it does not block BLE interrupts. If kick is set or authentication times
+// out after 10 seconds, BLE.disconnect() is called; ArduinoBLE automatically
+// resumes advertising so the gateway can reconnect on its next scan. Sensor
+// sampling and automatic() run every 5 seconds regardless of BLE link state.
 void loop() {
   BLE.poll();
   if (startHandshake && !kick) {

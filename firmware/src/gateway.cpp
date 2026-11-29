@@ -1,3 +1,20 @@
+// =============================================================================
+// gateway.cpp — ESP-WROOM-32 BLE-to-MQTT gateway firmware
+//
+// Bridges two nRF52840 sensor nodes over BLE to AWS IoT Core over MQTT/TLS.
+// Subscribes to per-node command topics and forwards validated commands to
+// the correct node over BLE. Publishes readings, mode, and output state as
+// JSON on per-node telemetry topics. Buffers readings in RAM while MQTT is
+// down and uploads them as a recovery batch on reconnect.
+//
+// Concurrency model:
+//   - loop() (Arduino main task): Wi-Fi/NTP management, MQTT publish, status.
+//   - bleTask (FreeRTOS task): BLE scan, connect, auth handshake, poll nodes,
+//     receive and forward cloud commands to nodes via BLE.
+//   - ESP-MQTT task (ESP-IDF internal): TLS socket I/O and event callbacks.
+//   Three queues decouple the tasks: readings, incoming (commands), acknowledgments.
+// =============================================================================
+
 #include <Arduino.h>
 #include <WiFi.h>
 #include <NimBLEDevice.h>
@@ -26,6 +43,11 @@
 
 // ESP-WROOM-32 uses three independent execution contexts: BLE worker, loop publisher,
 // and ESP-MQTT task. Wi-Fi/TLS reconnects cannot block the BLE acquisition loop.
+
+// Record: one verified telemetry packet plus metadata captured at poll time.
+// Stored in the 'readings' queue until MQTT PUBACK is received.
+// The 'offline' flag marks samples taken while MQTT was down; these are
+// bundled into a recovery batch when the cloud connection resumes.
 struct Record {
   uint8_t packet[20];
   uint64_t uptime;
@@ -62,6 +84,15 @@ uint64_t epochMs() { return clockReady.load() ? bootEpoch + uptimeMs() : 0; }
 const char* nodeId(int i) { return i == 0 ? "node-01" : "node-02"; }
 String topic(const char* suffix) { return String("mis/") + GATEWAY_ID + "/" + suffix; }
 
+// mqttEvent — ESP-IDF MQTT event handler (runs in the ESP-MQTT internal task).
+//
+// On connect, marks the cloud link as online and subscribes to per-node
+// command topics (mis/<gatewayId>/nodes/<nodeId>/cmd). The IoT rule on AWS
+// routes incoming readings to DynamoDB and delivers Lambda-generated commands
+// to those same topics. On disconnect, clears the flag so loop() can trigger
+// Wi-Fi and MQTT reconnection. MQTT_EVENT_DATA reassembles multi-chunk
+// payloads and enqueues them for bleTask to forward to the right BLE node.
+// MQTT_EVENT_PUBLISHED (PUBACK) lets loop() clear the in-flight batch.
 void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
   auto event = static_cast<esp_mqtt_event_handle_t>(data);
   static CloudCommand assembly{};
@@ -118,6 +149,14 @@ void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
 bool numeric(JsonVariantConst v, float min, float max) {
   return !v.is<bool>() && v.is<float>() && isfinite(v.as<float>()) && v.as<float>() >= min && v.as<float>() <= max;
 }
+// processCommand — Validate and forward a cloud command to a BLE node.
+//
+// The topic and deviceId must agree on the same node slot to prevent
+// mis-routing. The expiresAt/issuedAt fields enforce a 2-minute command
+// window so stale or delayed commands are dropped. The cmdId memo ring
+// suppresses QoS-1 MQTT re-deliveries. The command and its HMAC tag are
+// written to separate BLE characteristics; the node only executes the
+// command after verifyNext() confirms both the tag and the counter order.
 void processCommand(const CloudCommand& message) {
   StaticJsonDocument<1536> doc;
   if (deserializeJson(doc, message.json) || doc["v"] != 1 || strcmp(doc["kind"] | "", "command")) return;
@@ -169,6 +208,14 @@ void processCommand(const CloudCommand& message) {
   } else Serial.println("BLE write failed; command not confirmed");
 }
 
+// readNode — Poll a single BLE node: read telemetry + stamp, verify the HMAC,
+//   then enqueue the record for MQTT publishing.
+//
+// Reads the raw 20-byte telemetry packet and the SAMPLE_STAMP (counter + tag).
+// verifyNext() must pass before the record is accepted; this enforces both
+// HMAC integrity and a strictly increasing counter to block replays.
+// Records collected while MQTT is down are marked offline and batched for
+// recovery publishing once the cloud connection is restored.
 void readNode(int idx) {
   Node& node = nodes[idx];
   if (!node.client || !node.client->isConnected() || !node.telemetry || !node.stamp) return;
@@ -211,6 +258,13 @@ void readNode(int idx) {
     dropped++; Serial.println("Reading buffer full; newest sample dropped");
   }
 }
+// connectNode — Connect to a BLE node and run the mutual-authentication handshake.
+//
+// Called from discoverNodes() whenever a known node address appears in a BLE scan
+// but its client slot has no active connection. Command memos are kept across
+// reconnects to suppress QoS-1 duplicates. If authentication fails, the client
+// is disconnected and all characteristic handles are cleared; the next scan
+// cycle will retry automatically.
 bool connectNode(NimBLEAdvertisedDevice& device, int idx) {
   Node& node = nodes[idx];
   node.telemetry = node.command = node.stamp = node.commandTag = nullptr;
@@ -318,6 +372,13 @@ void bleTask(void*) {
   }
 }
 
+// writeRecord — Serialise one verified BLE record into a JSON object.
+//
+// Builds the telemetry fields the IoT rule and DynamoDB expect: deviceId,
+// seq, ts (epoch ms), tsSource, uptimeMs, rssi, readings (temperatureC /
+// humidityPct or null when invalid), sensorValid, and state (mode, output,
+// settings, lastCmd). The deviceId field lets the IoT rule identify which
+// node the record came from and route it to the correct DynamoDB item.
 void writeRecord(JsonObject out, const Record& record) {
   mis::State state; mis::decode(record.packet, 20, state);
   out["deviceId"] = nodeId(state.node - 1); out["seq"] = state.seq;
@@ -338,6 +399,15 @@ void writeRecord(JsonObject out, const Record& record) {
   } else s["lastCmd"] = nullptr;
 }
 
+// startMqtt — Configure and start the ESP-MQTT client with TLS mutual auth.
+//
+// Connects to the AWS IoT broker on port 8883 using the device certificate
+// and private key compiled from secrets.h (gitignored; see secrets.example.h).
+// The LWT (Last Will and Testament) is published to mis/<gatewayId>/status
+// with online:false when the connection drops unexpectedly, letting the IoT
+// rule update DynamoDB gateway status even when the device goes dark.
+// ESP-IDF auto-retries on MQTT disconnect; loop() additionally calls
+// WiFi.reconnect() every 10 seconds when the network layer drops.
 void startMqtt() {
   static String uri = String("mqtts://") + AWS_IOT_ENDPOINT + ":8883";
   static String statusTopic = topic("status");
