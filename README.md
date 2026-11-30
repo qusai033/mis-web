@@ -73,5 +73,5 @@ Amplify serves `main`. The API CloudFormation stack `mis-read-api` uses WebsiteO
 
 Never commit private keys, certificates, passwords, tokens or claim codes. Frontend VITE_* values are public build inputs.
 
-AI tools supported development through coding assistance, troubleshooting, and documentation organization. See the website’s Resources page and the [report references](docs/SUBMISSION_REPORT.md#7-references-and-ai-tools).
+AI tools supported development through troubleshooting and documentation organization. See the website’s Resources page and the [report references](docs/SUBMISSION_REPORT.md#7-references-and-ai-tools).
 
